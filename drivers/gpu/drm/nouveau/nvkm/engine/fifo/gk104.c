@@ -201,6 +201,68 @@ gk104_ectx_ctor(struct nvkm_engn *engn, struct nvkm_vctx *vctx)
 	return nvkm_memory_map(vctx->inst, 0, vctx->vmm, vctx->vma, &args, sizeof(args));
 }
 
+static u32
+gk104_engn_status_read(struct nvkm_engn *engn)
+{
+	struct nvkm_device *device = engn->runl->fifo->engine.subdev.device;
+
+	return nvkm_rd32(device, 0x002640 + engn->id * 8);
+}
+
+#define GK104_ENGN_STATUS_BUSY BIT(31)
+
+void
+gk104_fifo_engine_activity(struct nvkm_fifo *fifo, bool powered,
+			   unsigned long *present, unsigned long *busy)
+{
+	struct nvkm_runl *runl;
+	struct nvkm_engn *engn;
+
+	*present = 0;
+	*busy = 0;
+
+	list_for_each_entry(runl, &fifo->runls, head) {
+		list_for_each_entry(engn, &runl->engns, head) {
+			const struct nvkm_subdev *subdev = &engn->engine->subdev;
+			enum gk104_fifo_engine_activity activity;
+			u32 status;
+
+			switch (subdev->type) {
+			case NVKM_ENGINE_GR:
+				activity = GK104_FIFO_ACTIVITY_GR;
+				break;
+			case NVKM_ENGINE_MSVLD:
+				activity = GK104_FIFO_ACTIVITY_MSVLD;
+				break;
+			case NVKM_ENGINE_MSPDEC:
+				activity = GK104_FIFO_ACTIVITY_MSPDEC;
+				break;
+			case NVKM_ENGINE_MSPPP:
+				activity = GK104_FIFO_ACTIVITY_MSPPP;
+				break;
+			case NVKM_ENGINE_MSENC:
+				activity = GK104_FIFO_ACTIVITY_MSENC;
+				break;
+			case NVKM_ENGINE_CE:
+				if (subdev->inst > 2)
+					continue;
+				activity = GK104_FIFO_ACTIVITY_CE0 + subdev->inst;
+				break;
+			default:
+				continue;
+			}
+
+			*present |= BIT(activity);
+			if (!powered)
+				continue;
+
+			status = gk104_engn_status_read(engn);
+			if (status != U32_MAX && (status & GK104_ENGN_STATUS_BUSY))
+				*busy |= BIT(activity);
+		}
+	}
+}
+
 /*TODO: clean this up */
 struct gk104_engn_status {
 	bool busy;
@@ -217,9 +279,9 @@ struct gk104_engn_status {
 static void
 gk104_engn_status(struct nvkm_engn *engn, struct gk104_engn_status *status)
 {
-	u32 stat = nvkm_rd32(engn->runl->fifo->engine.subdev.device, 0x002640 + (engn->id * 0x08));
+	u32 stat = gk104_engn_status_read(engn);
 
-	status->busy     = !!(stat & 0x80000000);
+	status->busy     = !!(stat & GK104_ENGN_STATUS_BUSY);
 	status->faulted  = !!(stat & 0x40000000);
 	status->next.tsg = !!(stat & 0x10000000);
 	status->next.id  =   (stat & 0x0fff0000) >> 16;

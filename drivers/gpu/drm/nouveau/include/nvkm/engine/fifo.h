@@ -9,6 +9,23 @@ struct nvkm_fault_data;
 
 #define NVKM_FIFO_ENGN_NR 16
 
+struct nvkm_fifo;
+
+enum gk104_fifo_engine_activity {
+	GK104_FIFO_ACTIVITY_GR,
+	GK104_FIFO_ACTIVITY_MSVLD,
+	GK104_FIFO_ACTIVITY_MSPDEC,
+	GK104_FIFO_ACTIVITY_MSPPP,
+	GK104_FIFO_ACTIVITY_MSENC,
+	GK104_FIFO_ACTIVITY_CE0,
+	GK104_FIFO_ACTIVITY_CE1,
+	GK104_FIFO_ACTIVITY_CE2,
+	GK104_FIFO_ACTIVITY_COUNT,
+};
+
+void gk104_fifo_engine_activity(struct nvkm_fifo *fifo, bool powered,
+			       unsigned long *present, unsigned long *busy);
+
 struct nvkm_chan {
 	const struct nvkm_chan_func *func;
 	char name[64];

@@ -29,6 +29,9 @@
  */
 
 #include <linux/debugfs.h>
+#include <linux/delay.h>
+#include <drm/drm_drv.h>
+#include <engine/fifo.h>
 #include <nvif/class.h>
 #include <nvif/if0001.h>
 #include "nouveau_debugfs.h"
@@ -249,6 +252,75 @@ static const struct file_operations nouveau_pstate_fops = {
 	.release = single_release,
 };
 
+static int
+nouveau_debugfs_engine_utilization(struct seq_file *m, void *data)
+{
+	static const char * const names[GK104_FIFO_ACTIVITY_COUNT] = {
+		[GK104_FIFO_ACTIVITY_GR] = "graphics_compute",
+		[GK104_FIFO_ACTIVITY_MSVLD] = "decode_bsp",
+		[GK104_FIFO_ACTIVITY_MSPDEC] = "decode_vp",
+		[GK104_FIFO_ACTIVITY_MSPPP] = "decode_ppp",
+		[GK104_FIFO_ACTIVITY_MSENC] = "encode",
+		[GK104_FIFO_ACTIVITY_CE0] = "copy0",
+		[GK104_FIFO_ACTIVITY_CE1] = "copy1",
+		[GK104_FIFO_ACTIVITY_CE2] = "copy2",
+	};
+	const unsigned long decode_mask = BIT(GK104_FIFO_ACTIVITY_MSVLD) |
+					  BIT(GK104_FIFO_ACTIVITY_MSPDEC) |
+					  BIT(GK104_FIFO_ACTIVITY_MSPPP);
+	struct drm_info_node *node = m->private;
+	struct drm_device *drm = node->minor->dev;
+	struct device *dev = drm->dev;
+	const unsigned int samples = 20;
+	const unsigned int interval_us = 5000;
+	unsigned int counts[GK104_FIFO_ACTIVITY_COUNT] = {};
+	unsigned int gpu_count = 0, decode_count = 0;
+	unsigned long present = 0;
+	unsigned int i;
+
+	for (i = 0; i < samples; i++) {
+		struct nvkm_device *device;
+		unsigned long busy, engine;
+		int index, pm;
+
+		if (i)
+			usleep_range_idle(interval_us, interval_us + 500);
+
+		if (!drm_dev_enter(drm, &index))
+			return -ENODEV;
+
+		device = nvxx_device(nouveau_drm(drm));
+		pm = pm_runtime_get_if_active(dev);
+		gk104_fifo_engine_activity(device->fifo,
+					   (pm > 0 || pm == -EINVAL) &&
+					   READ_ONCE(drm->switch_power_state) ==
+					   DRM_SWITCH_POWER_ON,
+					   &present, &busy);
+		if (pm > 0)
+			__pm_runtime_put_autosuspend(dev);
+		drm_dev_exit(index);
+
+		gpu_count += !!busy;
+		decode_count += !!(busy & decode_mask);
+		for_each_set_bit(engine, &busy, GK104_FIFO_ACTIVITY_COUNT)
+			counts[engine]++;
+	}
+
+	seq_printf(m, "samples %u\n", samples);
+	seq_printf(m, "sample_interval_us %u\n", interval_us);
+	seq_printf(m, "gpu %u\n", gpu_count * 100 / samples);
+	if (present & decode_mask)
+		seq_printf(m, "decode %u\n", decode_count * 100 / samples);
+	for_each_set_bit(i, &present, GK104_FIFO_ACTIVITY_COUNT)
+		seq_printf(m, "%s %u\n", names[i], counts[i] * 100 / samples);
+
+	return 0;
+}
+
+static const struct drm_info_list nouveau_engine_utilization_info[] = {
+	{ "engine_utilization", nouveau_debugfs_engine_utilization, 0, NULL },
+};
+
 static struct drm_info_list nouveau_debugfs_list[] = {
 	{ "vbios.rom",  nouveau_debugfs_vbios_image, 0, NULL },
 	{ "strap_peek", nouveau_debugfs_strap_peek, 0, NULL },
@@ -280,6 +352,15 @@ nouveau_drm_debugfs_init(struct drm_minor *minor)
 	drm_debugfs_create_files(nouveau_debugfs_list,
 				 NOUVEAU_DEBUGFS_ENTRIES,
 				 minor->debugfs_root, minor);
+
+	/* These chipsets use the GK104 FIFO engine status registers. */
+	if (nvxx_device(drm)->fifo &&
+	    (nvxx_device(drm)->chipset == 0xe4 ||
+	     nvxx_device(drm)->chipset == 0xe6 ||
+	     nvxx_device(drm)->chipset == 0xe7))
+		drm_debugfs_create_files(nouveau_engine_utilization_info,
+					 ARRAY_SIZE(nouveau_engine_utilization_info),
+					 minor->debugfs_root, minor);
 
 	/* Set the size of the vbios since we know it, and it's confusing to
 	 * userspace if it wants to seek() but the file has a length of 0
