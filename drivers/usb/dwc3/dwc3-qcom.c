@@ -403,6 +403,13 @@ static int dwc3_qcom_resume(struct dwc3_qcom *qcom, bool wakeup)
 				  PWR_EVNT_LPM_IN_L2_MASK | PWR_EVNT_LPM_OUT_L2_MASK);
 	}
 
+	/*
+	 * The VBUS override set at probe lives in QSCRATCH too and is lost
+	 * when the USB power domain collapses during system suspend. Restore
+	 * it when operating in peripheral/device mode.
+	 */
+	if (qcom->current_role == USB_ROLE_DEVICE)
+		dwc3_qcom_vbus_override_enable(qcom, true);
 	qcom->is_suspended = false;
 
 	return 0;
