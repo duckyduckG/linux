@@ -12,6 +12,7 @@
 #include <linux/cpu.h>
 #include <linux/device.h>
 #include <linux/kernel.h>
+#include <linux/moduleparam.h>
 #include <linux/platform_device.h>
 #include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
@@ -29,6 +30,14 @@ struct psci_pd_provider {
 
 static LIST_HEAD(psci_pd_providers);
 
+/*
+ * Let the platform keep the cluster and system states off while it boots
+ * and release them from user space once it is up, as Qualcomm's msm kernels
+ * booted with lpm_levels.sleep_disabled=1. The CPU states are not affected.
+ */
+static bool psci_pd_hold_domain_states;
+module_param_named(hold_domain_states, psci_pd_hold_domain_states, bool, 0644);
+
 static int psci_pd_power_off(struct generic_pm_domain *pd)
 {
 	struct genpd_power_state *state = &pd->states[pd->state_idx];
@@ -37,6 +46,8 @@ static int psci_pd_power_off(struct generic_pm_domain *pd)
 	if (!state->data)
 		return 0;
 
+	if (READ_ONCE(psci_pd_hold_domain_states))
+		return -EBUSY;
 	/* OSI mode is enabled, set the corresponding domain state. */
 	pd_state = state->data;
 	psci_set_domain_state(pd, pd->state_idx, *pd_state);
