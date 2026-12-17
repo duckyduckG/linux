@@ -2291,7 +2291,7 @@ static int rmnet_ipa_ap_suspend(struct device *dev)
 
 	/* Stoppig Watch dog timer when pipe was in suspend state */
 	if (timer_delete(&netdev->watchdog_timer))
-		dev_put(netdev);
+		netdev_put(netdev, &netdev->watchdog_dev_tracker);
 
 	ipa_rm_release_resource(IPA_RM_RESOURCE_WWAN_0_PROD);
 	netif_tx_unlock_bh(netdev);
@@ -2319,7 +2319,7 @@ static int rmnet_ipa_ap_resume(struct device *dev)
 		netif_wake_queue(netdev);
 		/* Starting Watch dog timer, pipe was changes to resume state */
 		if (netif_running(netdev) && netdev->watchdog_timeo <= 0)
-			__netdev_watchdog_up(netdev);
+			netdev_watchdog_up(netdev);
 	}
 	IPAWANDBG_LOW("Exit\n");
 
