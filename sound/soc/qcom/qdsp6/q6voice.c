@@ -89,7 +89,7 @@ static int q6voice_path_start(struct q6voice_path *p)
 			dev_err(dev, "failed to mute tx: %d\n", ret);
 	}
 
-	return ret;
+	return 0;
 
 start_err:
 	q6mvm_start(mvm, false);
