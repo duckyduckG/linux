@@ -317,6 +317,18 @@
 	};
 };
 
+&pon {
+	mode-normal = <0x00>;
+	mode-recovery = <0x01>;
+	mode-bootloader = <0x02>;
+	mode-rtc = <0x03>;
+	mode-dm-verity-logging = <0x04>;
+	mode-dm-verity-enforcing = <0x05>;
+	mode-dm-verity-keysclear = <0x06>;
+	mode-factory = <0x07>;
+	mode-edl = <0x7f>;
+};
+
 &pon_pwrkey {
 	status = "okay";
 };
