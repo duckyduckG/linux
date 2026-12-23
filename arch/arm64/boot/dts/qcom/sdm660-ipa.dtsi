@@ -33,6 +33,15 @@
 		interconnects = <&a2noc MASTER_IPA &bimc SLAVE_EBI>,
 				<&a2noc MASTER_IPA &snoc SLAVE_IMEM>;
 		interconnect-names = "memory", "imem";
+		/* <avg_kbps peak_kbps> for OFF, SVS, NOMINAL, TURBO */
+		qcom,bus-mem-bw-kbps = <0 0>,
+				       <80000 640000>,
+				       <206000 960000>,
+				       <206000 960000>;
+		qcom,bus-imem-bw-kbps = <0 0>,
+					<80000 80000>,
+					<206000 160000>,
+					<206000 160000>;
 		qcom,ee = <0>;
 		qcom,use-ipa-tethering-bridge;
 		qcom,modem-cfg-emb-pipe-flt;

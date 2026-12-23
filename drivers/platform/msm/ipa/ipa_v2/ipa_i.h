@@ -1209,6 +1209,10 @@ struct ipa_context {
 	void *logbuf_low;
 	struct icc_path *icc_mem;
 	struct icc_path *icc_imem;
+	u32 icc_mem_bw[4][2];
+	u32 icc_imem_bw[4][2];
+	u32 num_icc_mem_levels;
+	u32 num_icc_imem_levels;
 	struct ipa_controller *ctrl;
 	struct idr ipa_idr;
 	struct device *pdev;
