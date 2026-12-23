@@ -394,10 +394,9 @@
 			regulator-allow-set-load;
 		};
 
-		/* SDHCI 3.3V signal doesn't seem to be supported. */
 		vreg_l2b_2p95: l2 {
-			regulator-min-microvolt = <350000>;
-			regulator-max-microvolt = <2696000>; // should be <3100000>, but we set it for lower for sdhci reasons
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <2950000>;
 			regulator-enable-ramp-delay = <250>;
 			regulator-allow-set-load;
 		};
@@ -653,6 +652,13 @@
 	vmmc-supply = <&vreg_l5b_2p95>;
 	vqmmc-supply = <&vreg_l2b_2p95>;
 
+	cd-gpios = <&tlmm 54 GPIO_ACTIVE_HIGH>;
+	no-sdio;
+	no-mmc;
+
+	pinctrl-0 = <&sdc2_state_on &sdc2_cd_on>;
+	pinctrl-1 = <&sdc2_state_off &sdc2_cd_off>;
+
 	status = "okay";
 };
 
@@ -672,6 +678,19 @@
 		bias-pull-up;
 	};
 
+	sdc2_cd_on: sdc2-cd-on-state {
+		pins = "gpio54";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	sdc2_cd_off: sdc2-cd-off-state {
+		pins = "gpio54";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
 	panel_reset_gpio: panel-reset-gpio-state {
 		pins = "gpio53";
 		function = "gpio";
