@@ -19,6 +19,7 @@
 #include <linux/psci.h>
 #include <linux/slab.h>
 #include <linux/string.h>
+#include <linux/workqueue.h>
 
 #include "cpuidle-psci.h"
 #include "dt_idle_genpd.h"
@@ -37,6 +38,16 @@ static LIST_HEAD(psci_pd_providers);
  */
 static bool psci_pd_hold_domain_states;
 module_param_named(hold_domain_states, psci_pd_hold_domain_states, bool, 0644);
+
+static void psci_pd_release_boot_hold(struct work_struct *work)
+{
+	if (READ_ONCE(psci_pd_hold_domain_states)) {
+		WRITE_ONCE(psci_pd_hold_domain_states, false);
+		pr_info("Released boot-time CPU PM domain hold-off\n");
+	}
+}
+
+static DECLARE_DELAYED_WORK(psci_pd_boot_hold_work, psci_pd_release_boot_hold);
 
 static int psci_pd_power_off(struct generic_pm_domain *pd)
 {
@@ -147,6 +158,9 @@ static int psci_cpuidle_domain_probe(struct platform_device *pdev)
 	if (!np)
 		return -ENODEV;
 
+	if (of_property_read_bool(np, "qcom,hold-domain-states-at-boot"))
+		WRITE_ONCE(psci_pd_hold_domain_states, true);
+
 	/*
 	 * Parse child nodes for the "#power-domain-cells" property and
 	 * initialize a genpd/genpd-of-provider pair when it's found.
@@ -175,6 +189,9 @@ static int psci_cpuidle_domain_probe(struct platform_device *pdev)
 	ret = psci_set_osi_mode(use_osi);
 	if (ret)
 		goto remove_pd;
+
+	if (of_property_read_bool(np, "qcom,hold-domain-states-at-boot"))
+		mod_delayed_work(system_wq, &psci_pd_boot_hold_work, 35 * HZ);
 
 	pr_info("Initialized CPU PM domain topology using %s mode\n",
 		use_osi ? "OSI" : "PC");
