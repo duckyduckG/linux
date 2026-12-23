@@ -2795,6 +2795,9 @@ static int dwc3_gadget_soft_disconnect(struct dwc3 *dwc)
 
 	usb_gadget_set_state(dwc->gadget, USB_STATE_NOTATTACHED);
 
+	if (device_can_wakeup(dwc->dev))
+		pm_relax(dwc->dev);
+
 	return ret;
 }
 
@@ -4164,6 +4167,9 @@ static void dwc3_gadget_disconnect_interrupt(struct dwc3 *dwc)
 	dwc3_gadget_enable_linksts_evts(dwc, false);
 	usb_gadget_set_state(dwc->gadget, USB_STATE_NOTATTACHED);
 
+	if (device_can_wakeup(dwc->dev))
+		pm_relax(dwc->dev);
+
 	dwc3_ep0_reset_state(dwc);
 
 	/*
@@ -4266,6 +4272,9 @@ static void dwc3_gadget_conndone_interrupt(struct dwc3 *dwc)
 
 	if (!dwc->softconnect)
 		return;
+
+	if (device_can_wakeup(dwc->dev))
+		pm_stay_awake(dwc->dev);
 
 	reg = dwc3_readl(dwc, DWC3_DSTS);
 	speed = reg & DWC3_DSTS_CONNECTSPD;
@@ -4405,6 +4414,9 @@ static void dwc3_gadget_conndone_interrupt(struct dwc3 *dwc)
 static void dwc3_gadget_wakeup_interrupt(struct dwc3 *dwc, unsigned int evtinfo)
 {
 	dwc->suspended = false;
+
+	if (device_can_wakeup(dwc->dev))
+		pm_stay_awake(dwc->dev);
 
 	/*
 	 * TODO take core out of low power mode when that's
@@ -4547,6 +4559,8 @@ static void dwc3_gadget_suspend_interrupt(struct dwc3 *dwc,
 	if (!dwc->suspended && next == DWC3_LINK_STATE_U3) {
 		dwc->suspended = true;
 		dwc3_suspend_gadget(dwc);
+		if (device_can_wakeup(dwc->dev))
+			pm_relax(dwc->dev);
 	}
 
 	dwc->link_state = next;
