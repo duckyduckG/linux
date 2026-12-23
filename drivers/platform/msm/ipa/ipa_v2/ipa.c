@@ -3105,27 +3105,34 @@ void _ipa_enable_clks_v1_1(void)
 
 static void ipa_set_bus_bw(bool enable)
 {
-	u32 avg_kbps = 0;
-	u32 peak_kbps = 0;
+	unsigned int idx = 0;
 
 	if (ipa_ctx->ipa_hw_mode == IPA_HW_MODE_VIRTUAL)
 		return;
 
 	if (enable) {
 		if (ipa_ctx->curr_ipa_clk_rate ==
-				ipa_ctx->ctrl->ipa_clk_rate_svs) {
-			avg_kbps = 50000;
-			peak_kbps = 650000;
-		} else {
-			avg_kbps = 100000;
-			peak_kbps = 1300000;
-		}
+				ipa_ctx->ctrl->ipa_clk_rate_svs)
+			idx = 1;
+		else if (ipa_ctx->curr_ipa_clk_rate ==
+				ipa_ctx->ctrl->ipa_clk_rate_nominal)
+			idx = 2;
+		else
+			idx = 3;
 	}
 
-	if (ipa_ctx->icc_mem)
-		icc_set_bw(ipa_ctx->icc_mem, avg_kbps, peak_kbps);
-	if (ipa_ctx->icc_imem)
-		icc_set_bw(ipa_ctx->icc_imem, avg_kbps, peak_kbps);
+	if (ipa_ctx->icc_mem && ipa_ctx->num_icc_mem_levels) {
+		unsigned int m = min(idx, ipa_ctx->num_icc_mem_levels - 1);
+
+		icc_set_bw(ipa_ctx->icc_mem, ipa_ctx->icc_mem_bw[m][0],
+			   ipa_ctx->icc_mem_bw[m][1]);
+	}
+	if (ipa_ctx->icc_imem && ipa_ctx->num_icc_imem_levels) {
+		unsigned int m = min(idx, ipa_ctx->num_icc_imem_levels - 1);
+
+		icc_set_bw(ipa_ctx->icc_imem, ipa_ctx->icc_imem_bw[m][0],
+			   ipa_ctx->icc_imem_bw[m][1]);
+	}
 }
 
 /**
@@ -3936,7 +3943,9 @@ static int ipa_init(const struct ipa_plat_drv_res *resource_p,
 	       ipa_ctx->ip6_flt_tbl_lcl);
 
 	if (ipa_ctx->ipa_hw_mode != IPA_HW_MODE_VIRTUAL && ipa_pdev) {
+		struct device_node *np = ipa_pdev->dev.of_node;
 		struct icc_path *path;
+		int cnt;
 
 		path = devm_of_icc_get(&ipa_pdev->dev, "memory");
 		if (IS_ERR(path)) {
@@ -3951,6 +3960,18 @@ static int ipa_init(const struct ipa_plat_drv_res *resource_p,
 		}
 		ipa_ctx->icc_mem = path;
 
+		cnt = of_property_count_u32_elems(np, "qcom,bus-mem-bw-kbps");
+		if (cnt >= 2) {
+			u32 levels = min_t(u32, cnt / 2,
+					   ARRAY_SIZE(ipa_ctx->icc_mem_bw));
+
+			if (!of_property_read_u32_array(np,
+					"qcom,bus-mem-bw-kbps",
+					&ipa_ctx->icc_mem_bw[0][0],
+					levels * 2))
+				ipa_ctx->num_icc_mem_levels = levels;
+		}
+
 		path = devm_of_icc_get(&ipa_pdev->dev, "imem");
 		if (IS_ERR(path)) {
 			if (PTR_ERR(path) == -EPROBE_DEFER) {
@@ -3960,6 +3981,18 @@ static int ipa_init(const struct ipa_plat_drv_res *resource_p,
 			path = NULL;
 		}
 		ipa_ctx->icc_imem = path;
+
+		cnt = of_property_count_u32_elems(np, "qcom,bus-imem-bw-kbps");
+		if (cnt >= 2) {
+			u32 levels = min_t(u32, cnt / 2,
+					   ARRAY_SIZE(ipa_ctx->icc_imem_bw));
+
+			if (!of_property_read_u32_array(np,
+					"qcom,bus-imem-bw-kbps",
+					&ipa_ctx->icc_imem_bw[0][0],
+					levels * 2))
+				ipa_ctx->num_icc_imem_levels = levels;
+		}
 	} else {
 		IPADBG("Skipping bus scaling registration on Virtual plat\n");
 	}
