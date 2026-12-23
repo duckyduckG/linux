@@ -171,13 +171,22 @@
 	gpio-keys {
 		compatible = "gpio-keys";
 
-		pinctrl-0 = <&vol_up_default>;
+		pinctrl-0 = <&vol_up_default>, <&hall_int_default>;
 		pinctrl-names = "default";
 
 		key-voldown {
 			label = "Volume Down";
 			gpios = <&pm660l_gpios 7 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_VOLUMEDOWN>;
+			debounce-interval = <15>;
+		};
+
+		hall-sensor {
+			label = "Hall Sensor";
+			gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_LID>;
+			wakeup-source;
 			debounce-interval = <15>;
 		};
 	};
@@ -653,6 +662,13 @@
 
 &tlmm {
 	gpio-reserved-ranges = <8 4>;
+
+	hall_int_default: hall-int-default-state {
+		pins = "gpio75";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
 
 	panel_reset_gpio: panel-reset-gpio-state {
 		pins = "gpio53";
