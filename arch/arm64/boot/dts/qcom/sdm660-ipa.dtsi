@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) 2026 duckyduckg <duckyduckg65@gmail.com>
+ *
+ * Shared SDM630/SDM660 IPAv2.6L, SPS, and RmNet IPA device tree nodes.
+ */
+
+&{/} {
+	qcom_sps: qcom,sps {
+		compatible = "qcom,msm-sps-4k";
+		qcom,pipe-attr-ee;
+		status = "disabled";
+	};
+
+	ipa_hw: qcom,ipa@14780000 {
+		compatible = "qcom,ipa";
+		reg = <0x0 0x14780000 0x0 0x4effc>, <0x0 0x14784000 0x0 0x26934>;
+		reg-names = "ipa-base", "bam-base";
+		interrupts = <GIC_SPI 333 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 432 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "ipa-irq", "bam-irq";
+		qcom,ipa-hw-ver = <6>; /* IPA core version = IPAv2.6L */
+		qcom,ipa-hw-mode = <0>; /* IPA hw type = Normal */
+		qcom,wan-rx-ring-size = <192>;
+		qcom,lan-rx-ring-size = <192>;
+		/* AP, WLAN and uC streams; identity (S1 bypass) via anoc2_smmu */
+		iommus = <&anoc2_smmu 0x19c0>,
+			 <&anoc2_smmu 0x19c1>,
+			 <&anoc2_smmu 0x19c2>;
+		clocks = <&rpmcc RPM_SMD_IPA_CLK>,
+			 <&rpmcc RPM_SMD_AGGR2_NOC_CLK>;
+		clock-names = "core_clk", "smmu_clk";
+		interconnects = <&a2noc MASTER_IPA &bimc SLAVE_EBI>,
+				<&a2noc MASTER_IPA &snoc SLAVE_IMEM>;
+		interconnect-names = "memory", "imem";
+		qcom,ee = <0>;
+		qcom,use-ipa-tethering-bridge;
+		qcom,modem-cfg-emb-pipe-flt;
+		qcom,ipa-wdi2;
+		qcom,use-dma-zone;
+		qcom,rx-polling-sleep-ms = <1>;
+		qcom,ipa-polling-iteration = <40>;
+		status = "disabled";
+	};
+
+	rmnet_ipa: qcom,rmnet-ipa {
+		compatible = "qcom,rmnet-ipa";
+		qcom,rmnet-ipa-ssr;
+		qcom,ipa-platform-type-msm;
+		qcom,ipa-advertise-sg-support;
+		qcom,ipa-napi-enable;
+		status = "disabled";
+	};
+};

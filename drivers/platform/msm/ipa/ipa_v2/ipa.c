@@ -20,11 +20,10 @@
 #include <linux/rbtree.h>
 #include <linux/uaccess.h>
 #include <linux/interrupt.h>
-#include <linux/msm-bus.h>
+#include <linux/interconnect.h>
 
 static bool payton_ipa_pace;
 module_param(payton_ipa_pace, bool, 0444);
-#include <linux/msm-bus-board.h>
 #include <linux/netdevice.h>
 #include <linux/delay.h>
 #include <linux/time.h>
@@ -189,8 +188,6 @@ static DECLARE_DELAYED_WORK(ipa_sps_release_resource_work,
 
 static struct ipa_plat_drv_res ipa_res = {0, };
 
-static struct msm_bus_scale_pdata *bus_scale_table;
-
 static struct clk *ipa_clk_src;
 static struct clk *ipa_clk;
 static struct clk *smmu_clk;
@@ -211,8 +208,6 @@ static struct {
 } smmu_info;
 
 static char *active_clients_table_buf;
-
-static u32 register_ipa_bus_hdl;
 
 int ipa2_active_clients_log_print_buffer(char *buf, int size)
 {
@@ -3108,28 +3103,29 @@ void _ipa_enable_clks_v1_1(void)
 
 }
 
-static unsigned int ipa_get_bus_vote(void)
+static void ipa_set_bus_bw(bool enable)
 {
-	unsigned int idx = 1;
+	u32 avg_kbps = 0;
+	u32 peak_kbps = 0;
 
-	if (ipa_ctx->curr_ipa_clk_rate == ipa_ctx->ctrl->ipa_clk_rate_svs) {
-		idx = 1;
-	} else if (ipa_ctx->curr_ipa_clk_rate ==
-			ipa_ctx->ctrl->ipa_clk_rate_nominal) {
-		if (ipa_ctx->ctrl->msm_bus_data_ptr->num_usecases <= 2)
-			idx = 1;
-		else
-			idx = 2;
-	} else if (ipa_ctx->curr_ipa_clk_rate ==
-			ipa_ctx->ctrl->ipa_clk_rate_turbo) {
-		idx = ipa_ctx->ctrl->msm_bus_data_ptr->num_usecases - 1;
-	} else {
-		WARN_ON(1);
+	if (ipa_ctx->ipa_hw_mode == IPA_HW_MODE_VIRTUAL)
+		return;
+
+	if (enable) {
+		if (ipa_ctx->curr_ipa_clk_rate ==
+				ipa_ctx->ctrl->ipa_clk_rate_svs) {
+			avg_kbps = 50000;
+			peak_kbps = 650000;
+		} else {
+			avg_kbps = 100000;
+			peak_kbps = 1300000;
+		}
 	}
 
-	IPADBG("curr %d idx %d\n", ipa_ctx->curr_ipa_clk_rate, idx);
-
-	return idx;
+	if (ipa_ctx->icc_mem)
+		icc_set_bw(ipa_ctx->icc_mem, avg_kbps, peak_kbps);
+	if (ipa_ctx->icc_imem)
+		icc_set_bw(ipa_ctx->icc_imem, avg_kbps, peak_kbps);
 }
 
 /**
@@ -3143,11 +3139,7 @@ void ipa_enable_clks(void)
 	IPADBG("enabling IPA clocks and bus voting\n");
 
 	ipa_ctx->ctrl->ipa_enable_clks();
-
-	if (ipa_ctx->ipa_hw_mode != IPA_HW_MODE_VIRTUAL)
-		if (msm_bus_scale_client_update_request(ipa_ctx->ipa_bus_hdl,
-		    ipa_get_bus_vote()))
-			WARN_ON(1);
+	ipa_set_bus_bw(true);
 }
 
 void _ipa_disable_clks_v1_1(void)
@@ -3201,11 +3193,7 @@ void ipa_disable_clks(void)
 	IPADBG_LOW("disabling IPA clocks and bus voting\n");
 
 	ipa_ctx->ctrl->ipa_disable_clks();
-
-	if (ipa_ctx->ipa_hw_mode != IPA_HW_MODE_VIRTUAL)
-		if (msm_bus_scale_client_update_request(ipa_ctx->ipa_bus_hdl,
-		    0))
-			WARN_ON(1);
+	ipa_set_bus_bw(false);
 }
 
 /**
@@ -3572,10 +3560,7 @@ int ipa2_set_required_perf_profile(enum ipa_voltage_level floor_voltage,
 		ipa_active_clients_unlock();
 
 		clk_set_rate(ipa_clk, ipa_ctx->curr_ipa_clk_rate);
-		if (ipa_ctx->ipa_hw_mode != IPA_HW_MODE_VIRTUAL)
-			if (msm_bus_scale_client_update_request(
-			    ipa_ctx->ipa_bus_hdl, ipa_get_bus_vote()))
-				WARN_ON(1);
+		ipa_set_bus_bw(true);
 		/* remove the vote added here */
 		IPA_ACTIVE_CLIENTS_DEC_SIMPLE();
 	} else {
@@ -3950,27 +3935,31 @@ static int ipa_init(const struct ipa_plat_drv_res *resource_p,
 	       ipa_ctx->ip6_rt_tbl_lcl, ipa_ctx->ip4_flt_tbl_lcl,
 	       ipa_ctx->ip6_flt_tbl_lcl);
 
-	if (bus_scale_table) {
-		IPADBG("Use bus scaling info from device tree\n");
-		ipa_ctx->ctrl->msm_bus_data_ptr = bus_scale_table;
-	}
+	if (ipa_ctx->ipa_hw_mode != IPA_HW_MODE_VIRTUAL && ipa_pdev) {
+		struct icc_path *path;
 
-	if (ipa_ctx->ipa_hw_mode != IPA_HW_MODE_VIRTUAL) {
-		/* get BUS handle */
-		/* Check if bus handle is already registered */
-		if (!register_ipa_bus_hdl)
-			ipa_ctx->ipa_bus_hdl =
-				msm_bus_scale_register_client(
-					ipa_ctx->ctrl->msm_bus_data_ptr);
-		else
-			ipa_ctx->ipa_bus_hdl = register_ipa_bus_hdl;
-
-		if (!ipa_ctx->ipa_bus_hdl) {
-			IPAERR("fail to register with bus mgr!\n");
-			result = -EPROBE_DEFER;
-			bus_scale_table = NULL;
-			goto fail_bus_reg;
+		path = devm_of_icc_get(&ipa_pdev->dev, "memory");
+		if (IS_ERR(path)) {
+			if (PTR_ERR(path) == -EPROBE_DEFER) {
+				result = -EPROBE_DEFER;
+				goto fail_bus_reg;
+			}
+			dev_warn(&ipa_pdev->dev,
+				 "ipa: memory interconnect unavailable (%ld)\n",
+				 PTR_ERR(path));
+			path = NULL;
 		}
+		ipa_ctx->icc_mem = path;
+
+		path = devm_of_icc_get(&ipa_pdev->dev, "imem");
+		if (IS_ERR(path)) {
+			if (PTR_ERR(path) == -EPROBE_DEFER) {
+				result = -EPROBE_DEFER;
+				goto fail_bus_reg;
+			}
+			path = NULL;
+		}
+		ipa_ctx->icc_imem = path;
 	} else {
 		IPADBG("Skipping bus scaling registration on Virtual plat\n");
 	}
@@ -4449,12 +4438,6 @@ fail_remap:
 fail_clk:
 	ipa2_active_clients_log_destroy();
 fail_init_active_client:
-	msm_bus_scale_unregister_client(ipa_ctx->ipa_bus_hdl);
-	if (bus_scale_table) {
-		msm_bus_cl_clear_pdata(bus_scale_table);
-		bus_scale_table = NULL;
-		register_ipa_bus_hdl = 0;
-	}
 fail_bus_reg:
 fail_bind:
 	kfree(ipa_ctx->ctrl);
@@ -4870,9 +4853,6 @@ static int ipa_smmu_ap_cb_probe(struct device *dev)
 
 	smmu_info.present = true;
 
-	if (!bus_scale_table)
-		bus_scale_table = msm_bus_cl_get_pdata(ipa_pdev);
-
 	/* Proceed to real initialization */
 	result = ipa_init(&ipa_res, dev);
 	if (result) {
@@ -4893,42 +4873,8 @@ int ipa_plat_drv_probe(struct platform_device *pdev_p,
 
 	IPADBG("IPA driver probing started\n");
 
-	/*
-	 * Due to late initialization of msm_bus in kernel >= 4.14, add
-	 * mechanism to defer IPA probing until msm_bus is initialized
-	 * successfully.
-	 */
-	if (of_device_is_compatible(dev->of_node, "qcom,ipa")) {
-		if (!ipa_pdev)
-			ipa_pdev = pdev_p;
-		if (!bus_scale_table)
-			bus_scale_table = msm_bus_cl_get_pdata(ipa_pdev);
-	}
-	/*
-	 * There is no msm_bus here: with no table from DT, use the driver's
-	 * built-in IPA bus pdata (whose votes are no-ops) instead of waiting
-	 * forever for a bus driver.
-	 */
-	if (!IS_ENABLED(CONFIG_QCOM_BUS_SCALING)) {
-		/* nothing to wait for */
-	} else if (bus_scale_table != NULL) {
-		if (of_device_is_compatible(dev->of_node, "qcom,ipa")) {
-			/*
-			 * Register with bus client to check if msm_bus
-			 * is completely initialized.
-			 */
-			register_ipa_bus_hdl =
-				msm_bus_scale_register_client(
-						bus_scale_table);
-			if (!register_ipa_bus_hdl) {
-				IPAERR("fail to register with bus mgr!\n");
-				bus_scale_table = NULL;
-				return -EPROBE_DEFER;
-			}
-		}
-	} else {
-		return -EPROBE_DEFER;
-	}
+	if (of_device_is_compatible(dev->of_node, "qcom,ipa") && !ipa_pdev)
+		ipa_pdev = pdev_p;
 
 	if (of_device_is_compatible(dev->of_node, "qcom,ipa-smmu-ap-cb"))
 		return ipa_smmu_ap_cb_probe(dev);
@@ -4972,9 +4918,6 @@ int ipa_plat_drv_probe(struct platform_device *pdev_p,
 			IPAERR("DMA set mask failed\n");
 			return -EOPNOTSUPP;
 		}
-
-		if (!bus_scale_table)
-			bus_scale_table = msm_bus_cl_get_pdata(pdev_p);
 
 		/* Proceed to real initialization */
 		result = ipa_init(&ipa_res, dev);
