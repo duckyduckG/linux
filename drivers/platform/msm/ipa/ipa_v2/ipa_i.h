@@ -10,6 +10,7 @@
 #include <linux/cdev.h>
 #include <linux/export.h>
 #include <linux/idr.h>
+#include <linux/interconnect.h>
 #include <linux/list.h>
 #include <linux/mutex.h>
 #include <linux/skbuff.h>
@@ -1206,7 +1207,8 @@ struct ipa_context {
 	void *smem_pipe_mem;
 	void *logbuf;
 	void *logbuf_low;
-	u32 ipa_bus_hdl;
+	struct icc_path *icc_mem;
+	struct icc_path *icc_imem;
 	struct ipa_controller *ctrl;
 	struct idr ipa_idr;
 	struct device *pdev;
