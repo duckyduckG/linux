@@ -578,10 +578,7 @@ static void dwc3_qcom_set_role_notifier(struct dwc3 *dwc, enum usb_role next_rol
 		return;
 	}
 
-	if (qcom->current_role == USB_ROLE_DEVICE)
-		dwc3_qcom_vbus_override_enable(qcom, false);
-	else if (qcom->current_role != USB_ROLE_DEVICE)
-		dwc3_qcom_vbus_override_enable(qcom, true);
+	dwc3_qcom_vbus_override_enable(qcom, next_role == USB_ROLE_DEVICE);
 
 	pm_runtime_mark_last_busy(qcom->dev);
 	pm_runtime_put_sync(qcom->dev);
@@ -601,9 +598,10 @@ static void dwc3_qcom_run_stop_notifier(struct dwc3 *dwc, bool is_on)
 	 * When autosuspend is enabled and controller goes to suspend
 	 * after removing UDC from userspace, the next UDC write needs
 	 * setting of QSCRATCH VBUS_VALID to "1" to generate a connect
-	 * done event.
+	 * done event. Only assert VBUS override when in device role so
+	 * unplug (USB_ROLE_NONE) does not get overridden by UDC toggles.
 	 */
-	if (!is_on)
+	if (!is_on || qcom->current_role != USB_ROLE_DEVICE)
 		return;
 
 	dwc3_qcom_vbus_override_enable(qcom, true);
