@@ -1887,12 +1887,19 @@ static int qcom_cpufreq_hw_driver_probe(struct platform_device *pdev)
 		if (!qcom_scm_is_available())
 			return -EPROBE_DEFER;
 
+		int pd_idx;
+
 		/*
 		 * If there are no power-domains, OSM programming cannot be
 		 * performed, as in that case, we wouldn't know where to take
 		 * the params from...
 		 */
-		pd_node = of_parse_phandle(cpu_dev->of_node, "power-domains", 0);
+		pd_idx = of_property_match_string(cpu_dev->of_node,
+						  "power-domain-names", "perf");
+		if (pd_idx < 0)
+			pd_idx = 0;
+
+		pd_node = of_parse_phandle(cpu_dev->of_node, "power-domains", pd_idx);
 		if (!pd_node)
 			return dev_err_probe(dev, -ENODEV, "CPU power domain not found\n");
 
