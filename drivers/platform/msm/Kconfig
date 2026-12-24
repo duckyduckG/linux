@@ -26,7 +26,9 @@ config IPA
 
 config RMNET_IPA
 	tristate "IPA RMNET WWAN Network Device (msm-4.19)"
-	depends on IPA && QCOM_QMI_HELPERS
+	depends on IPA && QRTR
+	select QCOM_QMI_HELPERS
+	select QCOM_RPROC_COMMON
 	help
 	  rmnet_ipa0, the WWAN network device on top of IPA v2, with the
 	  RMNET_IOCTL_* interface netmgrd uses and the IPA QMI service the

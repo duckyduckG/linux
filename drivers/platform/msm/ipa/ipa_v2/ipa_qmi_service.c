@@ -11,7 +11,6 @@
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/uaccess.h>
-#include <soc/qcom/subsystem_restart.h>
 #include <linux/ipa.h>
 #include <linux/vmalloc.h>
 
@@ -782,7 +781,7 @@ static void ipa_q6_clnt_svc_arrive(struct work_struct *work)
 	struct ipa_master_driver_init_complt_ind_msg_v01 ind;
 
 	rc = kernel_connect(ipa_q6_clnt->sock,
-		(struct sockaddr *) &ipa_qmi_ctx->server_sq,
+		(struct sockaddr_unsized *) &ipa_qmi_ctx->server_sq,
 		sizeof(ipa_qmi_ctx->server_sq),
 		0);
 

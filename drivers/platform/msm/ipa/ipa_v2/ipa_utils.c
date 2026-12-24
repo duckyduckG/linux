@@ -7,8 +7,6 @@
 #include <linux/genalloc.h>	/* gen_pool_alloc() */
 #include <linux/io.h>
 #include <linux/ratelimit.h>
-#include <linux/msm-bus.h>
-#include <linux/msm-bus-board.h>
 #include "ipa_i.h"
 #include "../ipa_rm_i.h"
 
@@ -193,112 +191,6 @@ static const struct ipa_ep_confing ep_mapping[3][IPA_CLIENT_MAX] = {
 	[IPA_2_6L][IPA_CLIENT_TEST2_CONS]         = {true,  0},
 	[IPA_2_6L][IPA_CLIENT_TEST3_CONS]         = {true,  1},
 	[IPA_2_6L][IPA_CLIENT_TEST4_CONS]         = {true, 10},
-};
-
-static struct msm_bus_vectors ipa_init_vectors_v1_1[]  = {
-	{
-		.src = MSM_BUS_MASTER_IPA,
-		.dst = MSM_BUS_SLAVE_EBI_CH0,
-		.ab = 0,
-		.ib = 0,
-	},
-	{
-		.src = MSM_BUS_MASTER_BAM_DMA,
-		.dst = MSM_BUS_SLAVE_EBI_CH0,
-		.ab = 0,
-		.ib = 0,
-	},
-	{
-		.src = MSM_BUS_MASTER_BAM_DMA,
-		.dst = MSM_BUS_SLAVE_OCIMEM,
-		.ab = 0,
-		.ib = 0,
-	},
-};
-
-static struct msm_bus_vectors ipa_init_vectors_v2_0[]  = {
-	{
-		.src = MSM_BUS_MASTER_IPA,
-		.dst = MSM_BUS_SLAVE_EBI_CH0,
-		.ab = 0,
-		.ib = 0,
-	},
-	{
-		.src = MSM_BUS_MASTER_IPA,
-		.dst = MSM_BUS_SLAVE_OCIMEM,
-		.ab = 0,
-		.ib = 0,
-	},
-};
-
-static struct msm_bus_vectors ipa_max_perf_vectors_v1_1[]  = {
-	{
-		.src = MSM_BUS_MASTER_IPA,
-		.dst = MSM_BUS_SLAVE_EBI_CH0,
-		.ab = 50000000,
-		.ib = 960000000,
-	},
-	{
-		.src = MSM_BUS_MASTER_BAM_DMA,
-		.dst = MSM_BUS_SLAVE_EBI_CH0,
-		.ab = 50000000,
-		.ib = 960000000,
-	},
-	{
-		.src = MSM_BUS_MASTER_BAM_DMA,
-		.dst = MSM_BUS_SLAVE_OCIMEM,
-		.ab = 50000000,
-		.ib = 960000000,
-	},
-};
-
-static struct msm_bus_vectors ipa_nominal_perf_vectors_v2_0[]  = {
-	{
-		.src = MSM_BUS_MASTER_IPA,
-		.dst = MSM_BUS_SLAVE_EBI_CH0,
-		.ab = 100000000,
-		.ib = 1300000000,
-	},
-	{
-		.src = MSM_BUS_MASTER_IPA,
-		.dst = MSM_BUS_SLAVE_OCIMEM,
-		.ab = 100000000,
-		.ib = 1300000000,
-	},
-};
-
-static struct msm_bus_paths ipa_usecases_v1_1[]  = {
-	{
-		ARRAY_SIZE(ipa_init_vectors_v1_1),
-		ipa_init_vectors_v1_1,
-	},
-	{
-		ARRAY_SIZE(ipa_max_perf_vectors_v1_1),
-		ipa_max_perf_vectors_v1_1,
-	},
-};
-
-static struct msm_bus_paths ipa_usecases_v2_0[]  = {
-	{
-		ARRAY_SIZE(ipa_init_vectors_v2_0),
-		ipa_init_vectors_v2_0,
-	},
-	{
-		ARRAY_SIZE(ipa_nominal_perf_vectors_v2_0),
-		ipa_nominal_perf_vectors_v2_0,
-	},
-};
-
-static struct msm_bus_scale_pdata ipa_bus_client_pdata_v1_1 = {
-	.usecase = ipa_usecases_v1_1,
-	.num_usecases = ARRAY_SIZE(ipa_usecases_v1_1),
-	.name = "ipa",
-};
-
-static struct msm_bus_scale_pdata ipa_bus_client_pdata_v2_0 = {
-	.usecase = ipa_usecases_v2_0,
-	.num_usecases = ARRAY_SIZE(ipa_usecases_v2_0),
-	.name = "ipa",
 };
 
 void ipa_active_clients_lock(void)
@@ -4341,7 +4233,6 @@ static void ipa_controller_shared_static_bind(struct ipa_controller *ctrl)
 	ctrl->ipa_commit_hdr = __ipa_commit_hdr_v2;
 	ctrl->ipa_enable_clks = _ipa_enable_clks_v2_0;
 	ctrl->ipa_disable_clks = _ipa_disable_clks_v2_0;
-	ctrl->msm_bus_data_ptr = &ipa_bus_client_pdata_v2_0;
 	ctrl->ipa_cfg_ep_metadata = _ipa_cfg_ep_metadata_v2_0;
 	ctrl->clock_scaling_bw_threshold_nominal =
 		IPA_V2_0_BW_THRESHOLD_NOMINAL_MBPS;
@@ -4390,7 +4281,6 @@ int ipa_controller_static_bind(struct ipa_controller *ctrl,
 		ctrl->ipa_commit_hdr = __ipa_commit_hdr_v1_1;
 		ctrl->ipa_enable_clks = _ipa_enable_clks_v1_1;
 		ctrl->ipa_disable_clks = _ipa_disable_clks_v1_1;
-		ctrl->msm_bus_data_ptr = &ipa_bus_client_pdata_v1_1;
 		ctrl->ipa_cfg_ep_metadata = _ipa_cfg_ep_metadata_v1_1;
 		ctrl->ipa_reg_base_ofst = IPA_REG_BASE_OFST_v2_0;
 		ctrl->max_holb_tmr_val = IPA_V1_MAX_HOLB_TMR_VAL;
