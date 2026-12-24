@@ -2142,6 +2142,9 @@ static int ipa_wwan_probe(struct platform_device *pdev)
 			ipa_rmnet_poll, NAPI_WEIGHT);
 	}
 
+	if (ipa2_get_pdev())
+		SET_NETDEV_DEV(dev, ipa2_get_pdev());
+
 	ret = register_netdev(dev);
 	if (ret) {
 		IPAWANERR("unable to register ipa_netdev %d rc=%d\n",
