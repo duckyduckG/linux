@@ -1265,13 +1265,10 @@
 			#interrupt-cells = <4>;
 		};
 
-		usb3: usb@a8f8800 {
-			compatible = "qcom,sdm660-dwc3", "qcom,dwc3";
-			reg = <0x0a8f8800 0x400>;
+		usb3: usb3_dwc3: dwc3@a800000 {
+			compatible = "qcom,sdm660-dwc3", "qcom,snps-dwc3";
+			reg = <0x0a800000 0x100000>;
 			status = "disabled";
-			#address-cells = <1>;
-			#size-cells = <1>;
-			ranges;
 
 			clocks = <&gcc GCC_CFG_NOC_USB3_AXI_CLK>,
 				 <&gcc GCC_USB30_MASTER_CLK>,
@@ -1288,11 +1285,13 @@
 					  <&gcc GCC_USB30_MASTER_CLK>;
 			assigned-clock-rates = <19200000>, <120000000>;
 
-			interrupts = <GIC_SPI 180 IRQ_TYPE_LEVEL_HIGH>,
+			interrupts = <GIC_SPI 131 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 180 IRQ_TYPE_LEVEL_HIGH>,
 				     <GIC_SPI 347 IRQ_TYPE_LEVEL_HIGH>,
 				     <GIC_SPI 133 IRQ_TYPE_LEVEL_HIGH>,
 				     <GIC_SPI 243 IRQ_TYPE_LEVEL_HIGH>;
-			interrupt-names = "pwr_event",
+			interrupt-names = "dwc_usb3",
+					  "pwr_event",
 					  "qusb2_phy",
 					  "hs_phy_irq",
 					  "ss_phy_irq";
@@ -1301,20 +1300,15 @@
 
 			resets = <&gcc GCC_USB_30_BCR>;
 
-			usb3_dwc3: usb@a800000 {
-				compatible = "snps,dwc3";
-				reg = <0x0a800000 0xc8d0>;
-				interrupts = <GIC_SPI 131 IRQ_TYPE_LEVEL_HIGH>;
-				snps,dis_u2_susphy_quirk;
-				snps,dis_enblslpm_quirk;
-				snps,parkmode-disable-ss-quirk;
-				snps,dis-u1-entry-quirk;
-				snps,dis-u2-entry-quirk;
+			snps,dis_u2_susphy_quirk;
+			snps,dis_enblslpm_quirk;
+			snps,parkmode-disable-ss-quirk;
+			snps,dis-u1-entry-quirk;
+			snps,dis-u2-entry-quirk;
+			snps,hird-threshold = /bits/ 8 <0>;
 
-				phys = <&qusb2phy0>, <&usb3_qmpphy>;
-				phy-names = "usb2-phy", "usb3-phy";
-				snps,hird-threshold = /bits/ 8 <0>;
-			};
+			phys = <&qusb2phy0>, <&usb3_qmpphy>;
+			phy-names = "usb2-phy", "usb3-phy";
 		};
 
 		usb3_qmpphy: phy@c010000 {
