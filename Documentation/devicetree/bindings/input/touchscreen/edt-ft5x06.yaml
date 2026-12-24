@@ -65,6 +65,8 @@ properties:
 
   wakeup-source: true
 
+  panel: true
+
   vcc-supply: true
   iovcc-supply: true
 
