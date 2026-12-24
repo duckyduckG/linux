@@ -231,7 +231,7 @@
 	status = "okay";
 
 	touchscreen@38 {
-		compatible = "edt,edt-ft5406";
+		compatible = "focaltech,ft8716";
 		reg = <0x38>;
 		vcc-supply = <&vreg_l11a_1p8>;
 		pinctrl-0 = <&ts_int_active &ts_rst>;
@@ -239,6 +239,8 @@
 		interrupt-parent = <&tlmm>;
 		interrupts = <67 IRQ_TYPE_EDGE_FALLING>;
 		reset-gpios = <&tlmm 66 GPIO_ACTIVE_LOW>;
+		panel = <&panel>;
+		wakeup-source;
 		touchscreen-size-x = <1080>;
 		touchscreen-size-y = <1920>;
 	};
@@ -260,7 +262,7 @@
 
 	status = "okay";
 
-	panel@0 {
+	panel: panel@0 {
 		compatible = "focaltech,ft8716u";
 		reg = <0>;
 
