@@ -688,8 +688,8 @@
 };
 
 &q6afedai {
-	dai@20 {
-		reg = <TERTIARY_MI2S_RX>;
+	dai@16 {
+		reg = <PRIMARY_MI2S_RX>;
 		qcom,sd-lines = <0>;
 	};
 
@@ -720,7 +720,8 @@
 	status = "okay";
 
 	pinctrl-0 = <&cdc_pdm_default>,
-		    <&cdc_dmic_default>;
+		    <&cdc_dmic_default>,
+		    <&pri_mi2s_active>;
 	pinctrl-names = "default";
 
 	audio-routing = "RX_BIAS", "Digital MCLK",
@@ -770,11 +771,11 @@
 		};
 	};
 
-	tert-mi2s-dai-link {
-		link-name = "Tertiary MI2S Playback";
+	pri-mi2s-dai-link {
+		link-name = "Primary MI2S Playback";
 
 		cpu {
-			sound-dai = <&q6afedai TERTIARY_MI2S_RX>;
+			sound-dai = <&q6afedai PRIMARY_MI2S_RX>;
 		};
 
 		platform {
@@ -806,6 +807,29 @@
 
 &tlmm {
 	gpio-reserved-ranges = <8 4>;
+
+	pri_mi2s_active: pri-mi2s-active-state {
+		sck-pins {
+			pins = "gpio12";
+			function = "pri_mi2s";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		ws-pins {
+			pins = "gpio13";
+			function = "pri_mi2s_ws";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		data-pins {
+			pins = "gpio14", "gpio15";
+			function = "pri_mi2s";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
 
 	hall_int_default: hall-int-default-state {
 		pins = "gpio75";
