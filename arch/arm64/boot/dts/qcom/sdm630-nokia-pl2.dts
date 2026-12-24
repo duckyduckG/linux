@@ -729,6 +729,7 @@
 
 &usb3 {
 	qcom,select-utmi-as-pipe-clk;
+	wakeup-source;
 
 	status = "okay";
 };
@@ -756,3 +757,22 @@
 
 	status = "okay";
 };
+
+/*
+ * PL2 TZ firmware hangs during early boot if cluster/system OSI domains
+ * power down before userspace finishes init, and hangs on 0x00000002 CPU
+ * standby retention. Hold domain states off via DT during boot and use only
+ * CPU power-collapse (0x40000003) per CPU.
+ */
+&{/psci} {
+	qcom,hold-domain-states-at-boot;
+};
+
+&cpu_pd0 { domain-idle-states = <&perf_cpu_sleep_1>; };
+&cpu_pd1 { domain-idle-states = <&perf_cpu_sleep_1>; };
+&cpu_pd2 { domain-idle-states = <&perf_cpu_sleep_1>; };
+&cpu_pd3 { domain-idle-states = <&perf_cpu_sleep_1>; };
+&cpu_pd4 { domain-idle-states = <&pwr_cpu_sleep_1>; };
+&cpu_pd5 { domain-idle-states = <&pwr_cpu_sleep_1>; };
+&cpu_pd6 { domain-idle-states = <&pwr_cpu_sleep_1>; };
+&cpu_pd7 { domain-idle-states = <&pwr_cpu_sleep_1>; };
