@@ -21,7 +21,6 @@
 #define MAX_NUM_Q6_RULE 35
 #define MAX_NUM_QMI_RULE_CACHE 10
 #define DEV_NAME "ipa-wan"
-#define SUBSYS_MODEM "modem"
 
 #define IPAWANDBG(fmt, args...) \
 	do { \
@@ -137,7 +136,7 @@ struct ipa_rmnet_context {
 
 extern struct ipa_rmnet_context ipa_rmnet_ctx;
 
-#ifdef CONFIG_RMNET_IPA
+#if IS_ENABLED(CONFIG_RMNET_IPA)
 
 int ipa_qmi_service_init(uint32_t wan_platform_type);
 

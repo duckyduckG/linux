@@ -22,8 +22,6 @@
 #include <linux/workqueue.h>
 #include <net/pkt_sched.h>
 #include <linux/remoteproc/qcom_rproc.h>
-#include <soc/qcom/subsystem_restart.h>
-#include <soc/qcom/subsystem_notif.h>
 #include "ipa_qmi_service.h"
 #include <linux/rmnet_ipa_fd_ioctl.h>
 #include <linux/ipa.h>
