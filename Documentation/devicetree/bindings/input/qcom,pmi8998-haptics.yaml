@@ -86,6 +86,13 @@ properties:
     $ref: /schemas/types.yaml#/definitions/uint32-array
     default: [0x3, 0x3, 0x2, 0x1]
 
+  qcom,ilim-ma:
+    description: |
+      Maximum current limit in milliamps for the haptics driver.
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [ 400, 800 ]
+    default: 400
+
 required:
   - compatible
   - reg
