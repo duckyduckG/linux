@@ -14,6 +14,7 @@
  *    http://www.glyn.com/Products/Displays
  */
 
+#include <drm/drm_panel.h>
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
@@ -25,6 +26,7 @@
 #include <linux/irq.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/pm_wakeup.h>
 #include <linux/property.h>
 #include <linux/ratelimit.h>
 #include <linux/regmap.h>
@@ -62,6 +64,18 @@
 #define WORK_REGISTER_OPMODE		0x3c
 #define FACTORY_REGISTER_OPMODE		0x01
 #define PMOD_REGISTER_OPMODE		0xa5
+
+#define FTS_REG_GESTURE_EN		0xd0
+#define FTS_REG_GESTURE_MASK_1		0xd1
+#define FTS_REG_GESTURE_MASK_2		0xd2
+#define FTS_REG_GESTURE_OUTPUT		0xd3
+#define FTS_REG_GESTURE_MASK_3		0xd5
+#define FTS_REG_GESTURE_MASK_4		0xd6
+#define FTS_REG_GESTURE_MASK_5		0xd7
+#define FTS_REG_GESTURE_MASK_6		0xd8
+
+#define FTS_GESTURE_DOUBLECLICK		0x24
+#define FTS_GESTURE_HEADER_LEN		8
 
 #define TOUCH_EVENT_DOWN		0x00
 #define TOUCH_EVENT_UP			0x01
@@ -146,10 +160,16 @@ struct edt_ft5x06_ts_data {
 	enum edt_ver version;
 	unsigned int crc_errors;
 	unsigned int header_errors;
+
+	bool supports_dt2w;
+	bool suspended;
+	bool gesture_active;
+	struct drm_panel_follower panel_follower;
 };
 
 struct edt_i2c_chip_data {
 	int  max_support_points;
+	bool supports_dt2w;
 };
 
 static const struct regmap_config edt_ft5x06_i2c_regmap_config = {
@@ -295,6 +315,83 @@ static const struct regmap_config edt_M06_i2c_regmap_config = {
 	.write = edt_M06_i2c_write,
 };
 
+static void edt_ft5x06_release_all_fingers(struct edt_ft5x06_ts_data *tsdata)
+{
+	int i;
+
+	for (i = 0; i < tsdata->max_support_points; i++) {
+		input_mt_slot(tsdata->input, i);
+		input_mt_report_slot_state(tsdata->input, MT_TOOL_FINGER,
+					   false);
+	}
+	input_mt_report_pointer_emulation(tsdata->input, true);
+	input_sync(tsdata->input);
+}
+
+static int edt_ft5x06_gesture_suspend(struct edt_ft5x06_ts_data *tsdata)
+{
+	static const u8 mask_regs[] = {
+		FTS_REG_GESTURE_MASK_1, FTS_REG_GESTURE_MASK_2,
+		FTS_REG_GESTURE_MASK_3, FTS_REG_GESTURE_MASK_4,
+		FTS_REG_GESTURE_MASK_5, FTS_REG_GESTURE_MASK_6,
+	};
+	unsigned int state = 0;
+	int i, j;
+
+	for (i = 0; i < 5; i++) {
+		for (j = 0; j < ARRAY_SIZE(mask_regs); j++)
+			regmap_write(tsdata->regmap, mask_regs[j], 0xff);
+		regmap_write(tsdata->regmap, FTS_REG_GESTURE_EN, 0x01);
+		usleep_range(1000, 2000);
+		if (!regmap_read(tsdata->regmap, FTS_REG_GESTURE_EN, &state) &&
+		    state == 1)
+			return 0;
+	}
+
+	dev_warn(&tsdata->client->dev, "failed to enter gesture suspend mode\n");
+	return -EIO;
+}
+
+static void edt_ft5x06_gesture_resume(struct edt_ft5x06_ts_data *tsdata)
+{
+	unsigned int state = 1;
+	int i;
+
+	for (i = 0; i < 5; i++) {
+		regmap_write(tsdata->regmap, FTS_REG_GESTURE_EN, 0x00);
+		usleep_range(1000, 2000);
+		if (!regmap_read(tsdata->regmap, FTS_REG_GESTURE_EN, &state) &&
+		    state == 0)
+			return;
+	}
+
+	dev_warn(&tsdata->client->dev, "failed to clear gesture mode on resume\n");
+}
+
+static void edt_ft5x06_gesture_readdata(struct edt_ft5x06_ts_data *tsdata)
+{
+	struct device *dev = &tsdata->client->dev;
+	u8 hdr[FTS_GESTURE_HEADER_LEN] = { 0 };
+	int error;
+
+	error = regmap_bulk_read(tsdata->regmap, FTS_REG_GESTURE_OUTPUT,
+				 hdr, sizeof(hdr));
+	if (error) {
+		dev_err_ratelimited(dev, "failed to read gesture header: %d\n",
+				    error);
+		return;
+	}
+
+	if (hdr[0] == FTS_GESTURE_DOUBLECLICK) {
+		dev_dbg(dev, "double-tap gesture detected\n");
+		pm_wakeup_event(dev, 200);
+		input_report_key(tsdata->input, KEY_WAKEUP, 1);
+		input_sync(tsdata->input);
+		input_report_key(tsdata->input, KEY_WAKEUP, 0);
+		input_sync(tsdata->input);
+	}
+}
+
 static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
 {
 	struct edt_ft5x06_ts_data *tsdata = dev_id;
@@ -302,6 +399,20 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
 	u8 rdbuf[63];
 	int i, type, x, y, id;
 	int error;
+
+	if (tsdata->reset_gpio && gpiod_get_value_cansleep(tsdata->reset_gpio))
+		return IRQ_HANDLED;
+
+	if (tsdata->suspended) {
+		if (tsdata->gesture_active) {
+			unsigned int state = 0;
+
+			if (!regmap_read(tsdata->regmap, FTS_REG_GESTURE_EN,
+					 &state) && state == 1)
+				edt_ft5x06_gesture_readdata(tsdata);
+		}
+		return IRQ_HANDLED;
+	}
 
 	memset(rdbuf, 0, sizeof(rdbuf));
 	error = regmap_bulk_read(tsdata->regmap, tsdata->tdata_cmd, rdbuf,
@@ -1113,6 +1224,30 @@ static void edt_ft5x06_disable_regulators(void *arg)
 	regulator_disable(data->iovcc);
 }
 
+static int edt_ft5x06_ts_suspend(struct device *dev);
+static int edt_ft5x06_ts_resume(struct device *dev);
+
+static int edt_ft5x06_panel_prepared(struct drm_panel_follower *follower)
+{
+	struct edt_ft5x06_ts_data *tsdata =
+		container_of(follower, struct edt_ft5x06_ts_data, panel_follower);
+
+	return edt_ft5x06_ts_resume(&tsdata->client->dev);
+}
+
+static int edt_ft5x06_panel_unpreparing(struct drm_panel_follower *follower)
+{
+	struct edt_ft5x06_ts_data *tsdata =
+		container_of(follower, struct edt_ft5x06_ts_data, panel_follower);
+
+	return edt_ft5x06_ts_suspend(&tsdata->client->dev);
+}
+
+static const struct drm_panel_follower_funcs edt_ft5x06_panel_follower_funcs = {
+	.panel_prepared = edt_ft5x06_panel_prepared,
+	.panel_unpreparing = edt_ft5x06_panel_unpreparing,
+};
+
 static int edt_ft5x06_ts_probe(struct i2c_client *client)
 {
 	const struct i2c_device_id *id = i2c_client_get_device_id(client);
@@ -1157,6 +1292,7 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 	}
 
 	tsdata->max_support_points = chip_data->max_support_points;
+	tsdata->supports_dt2w = chip_data->supports_dt2w;
 
 	tsdata->vcc = devm_regulator_get(&client->dev, "vcc");
 	if (IS_ERR(tsdata->vcc))
@@ -1198,6 +1334,8 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 						     "reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(tsdata->reset_gpio)) {
 		error = PTR_ERR(tsdata->reset_gpio);
+		if (error == -EBUSY)
+			return -EPROBE_DEFER;
 		dev_err(&client->dev,
 			"Failed to request GPIO reset pin, error %d\n", error);
 		return error;
@@ -1294,6 +1432,9 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 	input->id.bustype = BUS_I2C;
 	input->dev.parent = &client->dev;
 
+	if (tsdata->supports_dt2w)
+		input_set_capability(input, EV_KEY, KEY_WAKEUP);
+
 	input_set_abs_params(input, ABS_MT_POSITION_X,
 			     0, tsdata->num_x * 64 - 1, 0, 0);
 	input_set_abs_params(input, ABS_MT_POSITION_Y,
@@ -1325,6 +1466,15 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 	if (error)
 		return error;
 
+	if (drm_is_panel_follower(&client->dev)) {
+		tsdata->panel_follower.funcs = &edt_ft5x06_panel_follower_funcs;
+		error = devm_drm_panel_add_follower(&client->dev,
+						    &tsdata->panel_follower);
+		if (error)
+			return dev_err_probe(&client->dev, error,
+					     "Failed to register panel follower\n");
+	}
+
 	edt_ft5x06_ts_prepare_debugfs(tsdata);
 
 	dev_dbg(&client->dev,
@@ -1350,8 +1500,26 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
 	struct gpio_desc *reset_gpio = tsdata->reset_gpio;
 	int ret;
 
-	if (device_may_wakeup(dev))
+	guard(mutex)(&tsdata->mutex);
+
+	if (tsdata->suspended)
 		return 0;
+
+	edt_ft5x06_release_all_fingers(tsdata);
+
+	if (tsdata->supports_dt2w && device_may_wakeup(dev)) {
+		if (!edt_ft5x06_gesture_suspend(tsdata)) {
+			ret = enable_irq_wake(tsdata->client->irq);
+			if (ret)
+				dev_warn(dev, "Failed to enable irq wake: %d\n",
+					 ret);
+			tsdata->gesture_active = true;
+			tsdata->suspended = true;
+			return 0;
+		}
+	} else if (device_may_wakeup(dev)) {
+		return 0;
+	}
 
 	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED)
 		return 0;
@@ -1362,8 +1530,10 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
 	if (ret)
 		dev_warn(dev, "Failed to set hibernate mode\n");
 
-	if (tsdata->suspend_mode == EDT_PMODE_HIBERNATE)
+	if (tsdata->suspend_mode == EDT_PMODE_HIBERNATE) {
+		tsdata->suspended = true;
 		return 0;
+	}
 
 	/*
 	 * Power-off according the datasheet. Cut the power may leaf the irq
@@ -1383,6 +1553,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
 	if (ret)
 		dev_warn(dev, "Failed to disable iovcc\n");
 
+	tsdata->suspended = true;
 	return 0;
 }
 
@@ -1392,11 +1563,30 @@ static int edt_ft5x06_ts_resume(struct device *dev)
 	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
 	int ret = 0;
 
-	if (device_may_wakeup(dev))
+	guard(mutex)(&tsdata->mutex);
+
+	if (!tsdata->suspended)
 		return 0;
 
-	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED)
+	if (tsdata->gesture_active) {
+		tsdata->gesture_active = false;
+		disable_irq_wake(tsdata->client->irq);
+		edt_ft5x06_gesture_resume(tsdata);
+		edt_ft5x06_release_all_fingers(tsdata);
+		edt_ft5x06_restore_reg_parameters(tsdata);
+		tsdata->suspended = false;
 		return 0;
+	}
+
+	if (device_may_wakeup(dev)) {
+		tsdata->suspended = false;
+		return 0;
+	}
+
+	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED) {
+		tsdata->suspended = false;
+		return 0;
+	}
 
 	if (tsdata->suspend_mode == EDT_PMODE_POWEROFF) {
 		struct gpio_desc *reset_gpio = tsdata->reset_gpio;
@@ -1445,6 +1635,7 @@ static int edt_ft5x06_ts_resume(struct device *dev)
 		gpiod_set_value_cansleep(wake_gpio, 1);
 	}
 
+	tsdata->suspended = false;
 	return ret;
 }
 
@@ -1477,6 +1668,7 @@ static const struct edt_i2c_chip_data edt_ft8201_data = {
 
 static const struct edt_i2c_chip_data edt_ft8716_data = {
 	.max_support_points = 10,
+	.supports_dt2w = true,
 };
 
 static const struct edt_i2c_chip_data edt_ft8719_data = {
