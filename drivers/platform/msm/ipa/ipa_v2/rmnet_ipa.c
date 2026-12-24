@@ -1072,6 +1072,11 @@ static int __ipa_wwan_close(struct net_device *dev)
 		if (ipa_rmnet_res.ipa_napi_enable)
 			napi_disable(&(wwan_ptr->napi));
 		rc = ipa2_deregister_intf(dev->name);
+		if (rc == -EINVAL) {
+			IPAWANDBG("[%s]: intf not registered, skipping deregister\n",
+				  dev->name);
+			return 0;
+		}
 		if (rc) {
 			IPAWANERR("[%s]: ipa2_deregister_intf failed %d\n",
 			       dev->name, rc);
