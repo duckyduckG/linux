@@ -49,7 +49,8 @@ $defs:
 
       function:
         enum: [ gpio, comp_rx, dmic1_clk, dmic1_data, dmic2_clk, dmic2_data,
-                mclk0, pdm_tx, pdm_clk, pdm_rx, pdm_sync ]
+                i2s2_clk, i2s2_data, i2s2_ws, mclk0, pdm_tx, pdm_clk, pdm_rx,
+                pdm_sync ]
         description:
           Specify the alternative function to be configured for the specified
           pins.
