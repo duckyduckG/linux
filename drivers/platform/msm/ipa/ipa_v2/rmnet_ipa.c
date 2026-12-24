@@ -961,14 +961,76 @@ int wwan_update_mux_channel_prop(void)
 #define reinit_completion(x) INIT_COMPLETION(*(x))
 #endif /* INIT_COMPLETION */
 
+static ssize_t ipa_modem_rx_ep_show(struct device *dev,
+				    struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n",
+			  ipa2_get_ep_mapping(IPA_CLIENT_APPS_WAN_CONS));
+}
+
+static ssize_t ipa_modem_tx_ep_show(struct device *dev,
+				    struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n",
+			  ipa2_get_ep_mapping(IPA_CLIENT_APPS_LAN_WAN_PROD));
+}
+
+static struct device_attribute dev_attr_ipa_modem_rx_id =
+	__ATTR(rx_endpoint_id, 0444, ipa_modem_rx_ep_show, NULL);
+static struct device_attribute dev_attr_ipa_modem_tx_id =
+	__ATTR(tx_endpoint_id, 0444, ipa_modem_tx_ep_show, NULL);
+
+static struct attribute *ipa_modem_sysfs_attrs[] = {
+	&dev_attr_ipa_modem_rx_id.attr,
+	&dev_attr_ipa_modem_tx_id.attr,
+	NULL,
+};
+
+static const struct attribute_group ipa_modem_sysfs_group = {
+	.name = "modem",
+	.attrs = ipa_modem_sysfs_attrs,
+};
+
+static struct device_attribute dev_attr_ipa_ep_modem_rx =
+	__ATTR(modem_rx, 0444, ipa_modem_rx_ep_show, NULL);
+static struct device_attribute dev_attr_ipa_ep_modem_tx =
+	__ATTR(modem_tx, 0444, ipa_modem_tx_ep_show, NULL);
+
+static struct attribute *ipa_ep_id_sysfs_attrs[] = {
+	&dev_attr_ipa_ep_modem_rx.attr,
+	&dev_attr_ipa_ep_modem_tx.attr,
+	NULL,
+};
+
+static const struct attribute_group ipa_ep_id_sysfs_group = {
+	.name = "endpoint_id",
+	.attrs = ipa_ep_id_sysfs_attrs,
+};
+
+static const struct attribute_group *ipa_wwan_sysfs_groups[] = {
+	&ipa_modem_sysfs_group,
+	&ipa_ep_id_sysfs_group,
+	NULL,
+};
+
+static int handle_ingress_format(struct net_device *dev,
+			struct rmnet_ioctl_extended_s *in);
+static int ipa_wwan_setup_default_pipes(struct net_device *dev);
+
 static int __ipa_wwan_open(struct net_device *dev)
 {
 	struct wwan_private *wwan_ptr = netdev_priv(dev);
+	int ret;
 
 	IPAWANDBG("[%s] __wwan_open()\n", dev->name);
 	if (wwan_ptr->device_status != WWAN_DEVICE_ACTIVE)
 		reinit_completion(&wwan_ptr->resource_granted_completion);
 	wwan_ptr->device_status = WWAN_DEVICE_ACTIVE;
+
+	ret = ipa_wwan_setup_default_pipes(dev);
+	if (ret)
+		IPAWANERR("[%s] default QMAP pipe setup failed: %d\n",
+			  dev->name, ret);
 
 	if (ipa_rmnet_res.ipa_napi_enable)
 		napi_enable(&(wwan_ptr->napi));
@@ -1320,6 +1382,50 @@ static int handle_ingress_format(struct net_device *dev,
 		IPAWANERR("failed to configure ingress\n");
 
 	return ret;
+}
+
+static int ipa_wwan_setup_default_pipes(struct net_device *dev)
+{
+	int rc = 0;
+
+	if (ipa_to_apps_hdl == (u32)-1) {
+		struct rmnet_ioctl_extended_s idf = { 0 };
+
+		rc = handle_ingress_format(dev, &idf);
+		if (rc) {
+			IPAWANERR("auto-setup ingress pipe failed: %d\n", rc);
+			return rc;
+		}
+		IPAWANDBG("auto-setup ingress QMAP pipe (hdl=%u)\n",
+			  ipa_to_apps_hdl);
+	}
+
+	if (!egress_set) {
+		memset(&apps_to_ipa_ep_cfg, 0, sizeof(apps_to_ipa_ep_cfg));
+		apps_to_ipa_ep_cfg.ipa_ep_cfg.hdr.hdr_len = 4;
+		apps_to_ipa_ep_cfg.ipa_ep_cfg.aggr.aggr_en = IPA_BYPASS_AGGR;
+		apps_to_ipa_ep_cfg.ipa_ep_cfg.hdr.hdr_ofst_metadata_valid = 1;
+		apps_to_ipa_ep_cfg.ipa_ep_cfg.hdr.hdr_ofst_metadata = 0;
+		apps_to_ipa_ep_cfg.ipa_ep_cfg.mode.dst =
+			IPA_CLIENT_APPS_LAN_WAN_PROD;
+		apps_to_ipa_ep_cfg.ipa_ep_cfg.mode.mode = IPA_BASIC;
+		apps_to_ipa_ep_cfg.client = IPA_CLIENT_APPS_LAN_WAN_PROD;
+		apps_to_ipa_ep_cfg.notify = apps_ipa_tx_complete_notify;
+		apps_to_ipa_ep_cfg.desc_fifo_sz = IPA_SYS_TX_DATA_DESC_FIFO_SZ;
+		apps_to_ipa_ep_cfg.priv = dev;
+
+		rc = ipa2_setup_sys_pipe(&apps_to_ipa_ep_cfg,
+					 &apps_to_ipa_hdl);
+		if (rc) {
+			IPAWANERR("auto-setup egress pipe failed: %d\n", rc);
+			return rc;
+		}
+		egress_set = true;
+		IPAWANDBG("auto-setup egress QMAP pipe (hdl=%u)\n",
+			  apps_to_ipa_hdl);
+	}
+
+	return 0;
 }
 
 /**
@@ -2142,8 +2248,14 @@ static int ipa_wwan_probe(struct platform_device *pdev)
 			ipa_rmnet_poll, NAPI_WEIGHT);
 	}
 
-	if (ipa2_get_pdev())
+	if (ipa2_get_pdev()) {
 		SET_NETDEV_DEV(dev, ipa2_get_pdev());
+		ret = sysfs_create_groups(&ipa2_get_pdev()->kobj,
+					  ipa_wwan_sysfs_groups);
+		if (ret)
+			IPAWANERR("failed to create IPA modem sysfs groups: %d\n",
+				  ret);
+	}
 
 	ret = register_netdev(dev);
 	if (ret) {
@@ -2169,6 +2281,9 @@ static int ipa_wwan_probe(struct platform_device *pdev)
 	pr_info("rmnet_ipa completed initialization\n");
 	return 0;
 config_err:
+	if (ipa2_get_pdev())
+		sysfs_remove_groups(&ipa2_get_pdev()->kobj,
+				    ipa_wwan_sysfs_groups);
 	unregister_netdev(ipa_netdevs[0]);
 	if (ipa_rmnet_res.ipa_napi_enable)
 		netif_napi_del(&(wwan_ptr->napi));
@@ -2225,6 +2340,9 @@ static void ipa_wwan_remove(struct platform_device *pdev)
 	else
 		ipa_to_apps_hdl = -1;
 	mutex_unlock(&ipa_to_apps_pipe_handle_guard);
+	if (ipa2_get_pdev())
+		sysfs_remove_groups(&ipa2_get_pdev()->kobj,
+				    ipa_wwan_sysfs_groups);
 	unregister_netdev(ipa_netdevs[0]);
 	if (ipa_rmnet_res.ipa_napi_enable)
 		netif_napi_del(&(wwan_ptr->napi));
