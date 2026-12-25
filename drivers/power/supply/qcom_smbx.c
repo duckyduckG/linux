@@ -115,6 +115,9 @@
 #define OTG_ENG_OTG_CFG					0x1C0
 #define ENG_BUCKBOOST_HALT1_8_MODE_BIT			BIT(0)
 
+#define SEC_ACCESS_OFFSET				0xD0
+#define SEC_ACCESS_MAGIC				0xA5
+
 #define OTG_STATUS					0x109
 #define BOOST_SOFTSTART_DONE_BIT			BIT(3)
 
@@ -604,6 +607,29 @@ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
 }
 
 
+static int smb_sec_update_bits(struct smb_chip *chip, unsigned int reg,
+			       unsigned int mask, unsigned int val)
+{
+	unsigned int addr = chip->base + reg;
+	unsigned int sec_addr = (addr & 0xff00) | SEC_ACCESS_OFFSET;
+	unsigned int orig, tmp;
+	int ret;
+
+	ret = regmap_read(chip->regmap, addr, &orig);
+	if (ret)
+		return ret;
+
+	tmp = (orig & ~mask) | (val & mask);
+	if (tmp == orig)
+		return 0;
+
+	ret = regmap_write(chip->regmap, sec_addr, SEC_ACCESS_MAGIC);
+	if (ret)
+		return ret;
+
+	return regmap_write(chip->regmap, addr, tmp);
+}
+
 static int smb_set_otg_current_limit(struct smb_chip *chip, unsigned int ua)
 {
 	unsigned int raw;
@@ -695,10 +721,9 @@ static int smb_vbus_enable(struct regulator_dev *rdev)
 	if (ret)
 		return ret;
 
-	ret = regmap_update_bits(chip->regmap,
-				 chip->base + OTG_ENG_OTG_CFG,
-				 ENG_BUCKBOOST_HALT1_8_MODE_BIT,
-				 ENG_BUCKBOOST_HALT1_8_MODE_BIT);
+	ret = smb_sec_update_bits(chip, OTG_ENG_OTG_CFG,
+				  ENG_BUCKBOOST_HALT1_8_MODE_BIT,
+				  ENG_BUCKBOOST_HALT1_8_MODE_BIT);
 	if (ret)
 		goto resume_usbin;
 
@@ -709,8 +734,8 @@ static int smb_vbus_enable(struct regulator_dev *rdev)
 	return 0;
 
 restore_halt_mode:
-	regmap_update_bits(chip->regmap, chip->base + OTG_ENG_OTG_CFG,
-			   ENG_BUCKBOOST_HALT1_8_MODE_BIT, 0);
+	smb_sec_update_bits(chip, OTG_ENG_OTG_CFG,
+			    ENG_BUCKBOOST_HALT1_8_MODE_BIT, 0);
 resume_usbin:
 	regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
 			   USBIN_SUSPEND_BIT, 0);
@@ -729,7 +754,7 @@ static int smb_vbus_disable(struct regulator_dev *rdev)
 	if (!ret && rc)
 		ret = rc;
 
-	rc = regmap_update_bits(chip->regmap, chip->base + OTG_ENG_OTG_CFG,
+	rc = smb_sec_update_bits(chip, OTG_ENG_OTG_CFG,
 				 ENG_BUCKBOOST_HALT1_8_MODE_BIT, 0);
 	if (!ret && rc)
 		ret = rc;
@@ -777,8 +802,14 @@ static int smb_register_vbus_regulator(struct smb_chip *chip)
 	struct regulator_dev *rdev;
 	int ret;
 
-	ret = regmap_update_bits(chip->regmap, chip->base + DC_ENG_SSUPPLY_CFG2,
-				 ENG_SSUPPLY_IVREF_OTG_SS_MASK, OTG_SS_SLOW);
+	/* Configure OTG boost for software control via CMD_OTG */
+	ret = regmap_update_bits(chip->regmap, chip->base + OTG_CFG,
+				 OTG_EN_SRC_CFG_BIT, 0);
+	if (ret)
+		return ret;
+
+	ret = smb_sec_update_bits(chip, DC_ENG_SSUPPLY_CFG2,
+				  ENG_SSUPPLY_IVREF_OTG_SS_MASK, OTG_SS_SLOW);
 	if (ret)
 		return ret;
 
