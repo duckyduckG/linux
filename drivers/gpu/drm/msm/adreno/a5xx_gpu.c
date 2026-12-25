@@ -14,6 +14,9 @@
 #include "a5xx_gpu.h"
 
 extern bool hang_debug;
+static bool a5xx_fault_debug;
+MODULE_PARM_DESC(a5xx_fault_debug, "Log extra ring/submit/IB/RBBM context on A5xx GPU faults");
+module_param(a5xx_fault_debug, bool, 0600);
 static void a5xx_dump(struct msm_gpu *gpu);
 
 #define GPU_PAS_ID 13
@@ -1126,6 +1129,50 @@ static int a5xx_fault_handler(void *arg, unsigned long iova, int flags, void *da
 
 	if (info)
 		snprintf(block, sizeof(block), "%x", info->fsynr1);
+
+	if (a5xx_fault_debug) {
+		struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
+		struct a5xx_gpu *a5xx_gpu = to_a5xx_gpu(adreno_gpu);
+		struct msm_ringbuffer *ring = READ_ONCE(a5xx_gpu->cur_ring);
+		char comm[TASK_COMM_LEN] = "unknown";
+		pid_t pid = 0;
+		u32 fence = 0;
+
+		if (ring) {
+			unsigned long irq_flags;
+
+			if (spin_trylock_irqsave(&ring->submit_lock, irq_flags)) {
+				struct msm_gem_submit *submit =
+					list_first_entry_or_null(&ring->submits,
+								 struct msm_gem_submit, node);
+				if (submit) {
+					struct task_struct *task;
+
+					fence = submit->seqno;
+					rcu_read_lock();
+					task = pid_task(submit->pid, PIDTYPE_PID);
+					if (task) {
+						strscpy(comm, task->comm, sizeof(comm));
+						pid = task_pid_nr(task);
+					}
+					rcu_read_unlock();
+				}
+				spin_unlock_irqrestore(&ring->submit_lock, irq_flags);
+			}
+		}
+
+		pr_warn_ratelimited("a5xx fault ctx: comm=%s pid=%d ring=%d seqno=%u rbbm=%08x rb=%x/%x ib1=%llx/%x ib2=%llx/%x fsynr0=%x fsynr1=%x\n",
+			comm, pid, ring ? ring->id : -1, fence,
+			gpu_read(gpu, REG_A5XX_RBBM_STATUS),
+			gpu_read(gpu, REG_A5XX_CP_RB_RPTR),
+			gpu_read(gpu, REG_A5XX_CP_RB_WPTR),
+			gpu_read64(gpu, REG_A5XX_CP_IB1_BASE),
+			gpu_read(gpu, REG_A5XX_CP_IB1_BUFSZ),
+			gpu_read64(gpu, REG_A5XX_CP_IB2_BASE),
+			gpu_read(gpu, REG_A5XX_CP_IB2_BUFSZ),
+			info ? info->fsynr0 : 0,
+			info ? info->fsynr1 : 0);
+	}
 
 	return adreno_fault_handler(gpu, iova, flags, info, block, scratch);
 }
