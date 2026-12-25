@@ -1224,6 +1224,11 @@ static void edt_ft5x06_disable_regulators(void *arg)
 	regulator_disable(data->iovcc);
 }
 
+static bool ignore_panel_follower;
+module_param(ignore_panel_follower, bool, 0444);
+MODULE_PARM_DESC(ignore_panel_follower,
+		 "Skip drm_panel_follower registration (for pre-boot simpledrm consoles)");
+
 static int edt_ft5x06_ts_suspend(struct device *dev);
 static int edt_ft5x06_ts_resume(struct device *dev);
 
@@ -1466,7 +1471,7 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 	if (error)
 		return error;
 
-	if (drm_is_panel_follower(&client->dev)) {
+	if (!ignore_panel_follower && drm_is_panel_follower(&client->dev)) {
 		tsdata->panel_follower.funcs = &edt_ft5x06_panel_follower_funcs;
 		error = devm_drm_panel_add_follower(&client->dev,
 						    &tsdata->panel_follower);
