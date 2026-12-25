@@ -665,7 +665,30 @@ disable_otg:
 static int smb_vbus_enable(struct regulator_dev *rdev)
 {
 	struct smb_chip *chip = rdev_get_drvdata(rdev);
+	unsigned int typec_stat, pwr_stat;
 	int ret;
+
+	/*
+	 * Refuse OTG 5V boost when external VBUS is already present on USBIN
+	 * (e.g. powered hub or charger) to prevent back-feeding and PMIC resets.
+	 */
+	ret = regmap_read(chip->regmap, chip->base + TYPE_C_STATUS_4,
+			  &typec_stat);
+	if (ret)
+		return ret;
+
+	ret = regmap_read(chip->regmap, chip->base + POWER_PATH_STATUS,
+			  &pwr_stat);
+	if (ret)
+		return ret;
+
+	if ((typec_stat & TYPEC_VBUS_STATUS_BIT) ||
+	    ((pwr_stat & P_PATH_USE_USBIN_BIT) &&
+	     (pwr_stat & P_PATH_VALID_INPUT_POWER_SOURCE_STS_BIT))) {
+		dev_warn(chip->dev,
+			 "Refusing OTG VBUS boost while external VBUS is present\n");
+		return -EBUSY;
+	}
 
 	ret = regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
 				 USBIN_SUSPEND_BIT, USBIN_SUSPEND_BIT);
