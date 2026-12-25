@@ -86,6 +86,13 @@ properties:
     $ref: /schemas/types.yaml#/definitions/uint32
     description: Function ID for MIGRATE operation
 
+  qcom,hold-domain-states-at-boot:
+    type: boolean
+    description: |
+      Defer entering hierarchical OSI cluster/system domain idle states
+      during early boot until userspace finishes initialization on Qualcomm
+      PSCI firmware that hangs if cluster/system collapse occurs early.
+
   arm,psci-suspend-param:
     $ref: /schemas/types.yaml#/definitions/uint32
     description: |
