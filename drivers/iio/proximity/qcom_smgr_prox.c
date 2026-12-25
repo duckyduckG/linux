@@ -7,6 +7,7 @@
 
 #include <linux/mod_devicetable.h>
 #include <linux/platform_device.h>
+#include <linux/string.h>
 #include <linux/iio/buffer.h>
 #include <linux/iio/common/qcom_smgr.h>
 #include <linux/iio/iio.h>
@@ -39,8 +40,37 @@ static const struct iio_chan_spec qcom_smgr_prox_iio_channels[] = {
 	},
 };
 
+static const struct iio_chan_spec qcom_smgr_light_iio_channels[] = {
+	{
+		.type = IIO_LIGHT,
+		.scan_index = 0,
+		.scan_type = {
+			.sign = 'u',
+			.realbits = 32,
+			.storagebits = 32,
+			.endianness = IIO_LE,
+		},
+		.info_mask_separate = BIT(IIO_CHAN_INFO_RAW) |
+				      BIT(IIO_CHAN_INFO_SCALE) |
+				      BIT(IIO_CHAN_INFO_SAMP_FREQ)
+	},
+	{
+		.type = IIO_TIMESTAMP,
+		.channel = -1,
+		.scan_index = 3,
+		.scan_type = {
+			.sign = 'u',
+			.realbits = 32,
+			.storagebits = 64,
+			.endianness = IIO_LE,
+		},
+	},
+};
+
 static int qcom_smgr_prox_probe(struct platform_device *pdev)
 {
+	const struct platform_device_id *id = platform_get_device_id(pdev);
+	bool is_light = id && strcmp(id->name, "qcom-smgr-light") == 0;
 	struct iio_dev *iio_dev;
 	struct qcom_smgr_iio_priv *priv;
 	int ret;
@@ -51,12 +81,22 @@ static int qcom_smgr_prox_probe(struct platform_device *pdev)
 
 	priv = iio_priv(iio_dev);
 	priv->sensor = *(struct qcom_smgr_sensor **)pdev->dev.platform_data;
-	priv->sensor->iio_dev = iio_dev;
 
-	iio_dev->name = "qcom-smgr-prox";
+	if (is_light) {
+		priv->data_type = SNS_SMGR_DATA_TYPE_SECONDARY;
+		priv->sensor->iio_dev_sec = iio_dev;
+		iio_dev->name = "qcom-smgr-light";
+		iio_dev->channels = qcom_smgr_light_iio_channels;
+		iio_dev->num_channels = ARRAY_SIZE(qcom_smgr_light_iio_channels);
+	} else {
+		priv->data_type = SNS_SMGR_DATA_TYPE_PRIMARY;
+		priv->sensor->iio_dev = iio_dev;
+		iio_dev->name = "qcom-smgr-prox";
+		iio_dev->channels = qcom_smgr_prox_iio_channels;
+		iio_dev->num_channels = ARRAY_SIZE(qcom_smgr_prox_iio_channels);
+	}
+
 	iio_dev->info = &qcom_smgr_iio_info;
-	iio_dev->channels = qcom_smgr_prox_iio_channels;
-	iio_dev->num_channels = ARRAY_SIZE(qcom_smgr_prox_iio_channels);
 
 	ret = devm_iio_kfifo_buffer_setup(&pdev->dev, iio_dev,
 					  &qcom_smgr_buffer_ops);
@@ -73,20 +113,24 @@ static int qcom_smgr_prox_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	platform_set_drvdata(pdev, priv->sensor);
+	platform_set_drvdata(pdev, priv);
 
 	return 0;
 }
 
 static void qcom_smgr_prox_remove(struct platform_device *pdev)
 {
-	struct qcom_smgr_sensor *sensor = platform_get_drvdata(pdev);
+	struct qcom_smgr_iio_priv *priv = platform_get_drvdata(pdev);
 
-	sensor->iio_dev = NULL;
+	if (priv->data_type == SNS_SMGR_DATA_TYPE_SECONDARY)
+		priv->sensor->iio_dev_sec = NULL;
+	else
+		priv->sensor->iio_dev = NULL;
 }
 
 static const struct platform_device_id qcom_smgr_prox_ids[] = {
 	{ .name = "qcom-smgr-prox-light" },
+	{ .name = "qcom-smgr-light" },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(platform, qcom_smgr_prox_ids);
