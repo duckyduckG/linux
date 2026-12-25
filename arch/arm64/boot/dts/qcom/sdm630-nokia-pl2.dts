@@ -306,6 +306,28 @@
 	};
 };
 
+&blsp_i2c6 {
+	clock-frequency = <400000>;
+
+	status = "okay";
+
+	nfc@28 {
+		compatible = "nxp,nq310", "nxp,nxp-nci-i2c";
+		reg = <0x28>;
+
+		interrupts-extended = <&tlmm 28 IRQ_TYPE_EDGE_RISING>;
+
+		clocks = <&rpmcc RPM_SMD_LN_BB_CLK3>;
+		clock-names = "ref_clk";
+
+		enable-gpios = <&tlmm 29 GPIO_ACTIVE_HIGH>;
+		firmware-gpios = <&tlmm 30 GPIO_ACTIVE_HIGH>;
+
+		pinctrl-0 = <&nfc_int_default &nfc_enable_default>;
+		pinctrl-names = "default";
+	};
+};
+
 &blsp_i2c7 { /* for P/L Sensor & SmartAmp */
 	status = "okay";
 
@@ -1060,6 +1082,20 @@
 		pins = "gpio66";
 		function = "gpio";
 		drive-strength = <8>;
+		bias-pull-up;
+	};
+
+	nfc_int_default: nfc-int-default-state {
+		pins = "gpio28";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	nfc_enable_default: nfc-enable-default-state {
+		pins = "gpio29", "gpio30";
+		function = "gpio";
+		drive-strength = <2>;
 		bias-pull-up;
 	};
 };
