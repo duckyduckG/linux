@@ -387,6 +387,11 @@
 
 &pm660l_wled {
 	default-brightness = <512>;
+	qcom,switching-freq = <800>;
+	qcom,ovp-millivolt = <29600>;
+	qcom,current-boost-limit = <970>;
+	qcom,current-limit-microamp = <17500>;
+	qcom,enabled-strings = <0 1>;
 
 	status = "okay";
 };
