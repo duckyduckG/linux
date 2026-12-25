@@ -1114,6 +1114,13 @@
 };
 
 &cci_i2c0 {
+	/* Rear camera VCM autofocus actuator (DW9800W / DW9807 compatible) */
+	rear_cam_vcm: lens@c {
+		compatible = "dongwoon,dw9807-vcm";
+		reg = <0x0c>;
+		vdd-supply = <&rear_cam_vaf>;
+	};
+
 	/* Rear camera: Samsung S5K3P3 (16 MP) */
 	camera@10 {
 		compatible = "samsung,s5k3p3";
@@ -1121,6 +1128,7 @@
 
 		orientation = <1>;
 		rotation = <270>;
+		lens-focus = <&rear_cam_vcm>;
 
 		clocks = <&mmcc CAMSS_MCLK0_CLK>;
 		clock-names = "mclk";
