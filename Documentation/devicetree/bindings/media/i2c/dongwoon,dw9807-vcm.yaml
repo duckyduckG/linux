@@ -21,6 +21,9 @@ properties:
   reg:
     maxItems: 1
 
+  vdd-supply:
+    description: Optional VCM power supply regulator.
+
 required:
   - compatible
   - reg
