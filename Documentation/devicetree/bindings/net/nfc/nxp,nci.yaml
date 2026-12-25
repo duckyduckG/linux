@@ -21,6 +21,13 @@ properties:
               - nxp,pn557
           - const: nxp,nxp-nci-i2c
 
+  clocks:
+    maxItems: 1
+    description: Optional reference clock input (e.g. 19.2 MHz BBCLK)
+
+  clock-names:
+    const: ref_clk
+
   enable-gpios:
     description: Output GPIO pin used for enabling/disabling the controller
 
