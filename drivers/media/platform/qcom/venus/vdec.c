@@ -1384,7 +1384,8 @@ static void vdec_vb2_buf_queue(struct vb2_buffer *vb)
 
 	if (inst->next_buf_last && V4L2_TYPE_IS_CAPTURE(vb->vb2_queue->type) &&
 	    (inst->codec_state == VENUS_DEC_STATE_DRC ||
-	     inst->codec_state == VENUS_DEC_STATE_STOPPED)) {
+	     (inst->codec_state == VENUS_DEC_STATE_STOPPED &&
+	      inst->streamon_cap && !inst->reconfig))) {
 		vbuf->flags |= V4L2_BUF_FLAG_LAST;
 		vbuf->sequence = inst->sequence_cap++;
 		vbuf->field = V4L2_FIELD_NONE;
