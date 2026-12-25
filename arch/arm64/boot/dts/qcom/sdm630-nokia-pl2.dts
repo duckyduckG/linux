@@ -1089,6 +1089,15 @@
 	status = "okay";
 
 	ports {
+		port@0 {
+			reg = <0>;
+
+			camss_csiphy0_ep: endpoint {
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&cam_rear_ep>;
+			};
+		};
+
 		port@2 {
 			reg = <2>;
 
@@ -1102,6 +1111,38 @@
 
 &cci {
 	status = "okay";
+};
+
+&cci_i2c0 {
+	/* Rear camera: Samsung S5K3P3 (16 MP) */
+	camera@10 {
+		compatible = "samsung,s5k3p3";
+		reg = <0x10>;
+
+		orientation = <1>;
+		rotation = <270>;
+
+		clocks = <&mmcc CAMSS_MCLK0_CLK>;
+		clock-names = "mclk";
+		assigned-clocks = <&mmcc CAMSS_MCLK0_CLK>;
+		assigned-clock-rates = <24000000>;
+
+		reset-gpios = <&tlmm 46 GPIO_ACTIVE_LOW>;
+		pinctrl-0 = <&cam_mclk0_default &cam_rear_reset_default>;
+		pinctrl-names = "default";
+
+		avdd-supply = <&rear_cam_avdd>;
+		dovdd-supply = <&vreg_l11a_1p8>;
+		dvdd-supply = <&rear_cam_dvdd>;
+
+		port {
+			cam_rear_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <360000000 744000000>;
+				remote-endpoint = <&camss_csiphy0_ep>;
+			};
+		};
+	};
 };
 
 &cci_i2c1 {
