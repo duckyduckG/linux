@@ -73,6 +73,8 @@
 
 /* GEN1 TYPEC_PBS_WA_BIT workaround used by the downstream SMB2 driver. */
 #define MISC_BASE_OFFSET				0x300
+#define SEC_ACCESS_OFFSET				0xd0
+#define SEC_ACCESS_MAGIC				0xa5
 #define TM_IO_DTEST4_SEL				0xe9
 #define PBS_CRUDE_SENSOR_ENABLE				0xa5
 
@@ -110,10 +112,14 @@ const struct pmic_typec_port_resources gen1_port_res = {
 static void gen1_typec_pbs_wa(struct gen1_typec_port *port, bool sink)
 {
 	unsigned int val = sink ? 0 : PBS_CRUDE_SENSOR_ENABLE;
+	unsigned int misc_base = port->base + MISC_BASE_OFFSET;
 	int ret;
 
-	ret = regmap_write(port->regmap, port->base +
-			   MISC_BASE_OFFSET + TM_IO_DTEST4_SEL, val);
+	ret = regmap_write(port->regmap, misc_base + SEC_ACCESS_OFFSET,
+			   SEC_ACCESS_MAGIC);
+	if (!ret)
+		ret = regmap_write(port->regmap,
+				   misc_base + TM_IO_DTEST4_SEL, val);
 	if (!ret)
 		return;
 
