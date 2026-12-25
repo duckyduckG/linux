@@ -909,6 +909,18 @@
 	status = "okay";
 };
 
+&qcom_sps {
+	status = "okay";
+};
+
+&ipa_hw {
+	status = "okay";
+};
+
+&rmnet_ipa {
+	status = "okay";
+};
+
 &wifi {
 	vdd-0.8-cx-mx-supply = <&vreg_l5a_0p848>;
 	vdd-1.8-xo-supply = <&vreg_l9a_1p8>;
