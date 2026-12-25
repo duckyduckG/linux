@@ -449,7 +449,6 @@
 
 		power-role = "dual";
 		data-role = "dual";
-		try-power-role = "sink";
 
 		vbus-supply = <&pm660_vbus_vreg>;
 
