@@ -846,8 +846,10 @@
 	vdd-cdc-tx-rx-cx-supply = <&vreg_s4a_2p04>;
 	vdd-micbias-supply = <&vreg_l7b_3p125>;
 
-	qcom,micbias-lvl = <2600>;
+	qcom,micbias-lvl = <2700>;
 	qcom,micbias1-ext-cap;
+	qcom,mbhc-vthreshold-low = <100 225 440 440 440>;
+	qcom,mbhc-vthreshold-high = <100 225 440 440 440>;
 
 	status = "okay";
 };
@@ -901,7 +903,8 @@
 			"PDM_RX3", "Digital PDM_RX3",
 			"Digital LPASS_PDM_TX", "PDM_TX",
 			"AMIC1", "MIC BIAS External1",
-			"AMIC2", "MIC BIAS External2";
+			"AMIC2", "MIC BIAS Internal2",
+			"AMIC3", "MIC BIAS External1";
 
 	mm1-dai-link {
 		link-name = "MultiMedia1";
