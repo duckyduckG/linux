@@ -120,6 +120,9 @@
 
 #define OTG_STATUS					0x109
 #define BOOST_SOFTSTART_DONE_BIT			BIT(3)
+#define OTG_INT_RT_STS					0x110
+#define BATIF_INT_RT_STS				0x210
+#define MISC_INT_RT_STS					0x610
 
 #define CMD_OTG						0x140
 #define OTG_EN_BIT					BIT(0)
@@ -656,9 +659,13 @@ static int smb_enable_otg_wa(struct smb_chip *chip)
 	int ret, i, retry;
 
 	for (i = 0; i < ARRAY_SIZE(startup_current_ua); i++) {
+		unsigned int otg_irq_sts = 0;
+
 		if (startup_current_ua[i] > chip->otg_max_ua)
 			break;
 
+		dev_dbg(chip->dev, "otg_wa: step=%d limit=%u uA\n",
+			i, startup_current_ua[i]);
 		ret = smb_set_otg_current_limit(chip, startup_current_ua[i]);
 		if (ret)
 			return ret;
@@ -676,11 +683,24 @@ static int smb_enable_otg_wa(struct smb_chip *chip)
 			if (ret)
 				goto disable_otg;
 
-			if (status & BOOST_SOFTSTART_DONE_BIT)
+			if (status & BOOST_SOFTSTART_DONE_BIT) {
+				regmap_read(chip->regmap,
+					    chip->base + OTG_INT_RT_STS,
+					    &otg_irq_sts);
+				dev_dbg(chip->dev,
+					"otg_wa: softstart done at %u uA (retry=%d, st=0x%02x, irq_rt=0x%02x) -> %u uA\n",
+					startup_current_ua[i], retry, status,
+					otg_irq_sts, chip->otg_max_ua);
 				return smb_set_otg_current_limit(
 						chip, chip->otg_max_ua);
+			}
 		}
 
+		regmap_read(chip->regmap, chip->base + OTG_INT_RT_STS,
+			    &otg_irq_sts);
+		dev_dbg(chip->dev,
+			"otg_wa: timeout at %u uA (st=0x%02x, irq_rt=0x%02x)\n",
+			startup_current_ua[i], status, otg_irq_sts);
 		ret = regmap_write(chip->regmap, chip->base + CMD_OTG, 0);
 		if (ret)
 			return ret;
@@ -696,7 +716,7 @@ disable_otg:
 static int smb_vbus_enable(struct regulator_dev *rdev)
 {
 	struct smb_chip *chip = rdev_get_drvdata(rdev);
-	unsigned int typec_stat, pwr_stat;
+	unsigned int typec_stat, pwr_stat, batif_rt = 0, usbin_rt = 0, misc_rt = 0;
 	int ret;
 
 	/*
@@ -737,9 +757,21 @@ static int smb_vbus_enable(struct regulator_dev *rdev)
 				break;
 			usleep_range(20000, 30000);
 		}
-		if (tries > 0)
+		if (tries > 0) {
+			dev_dbg(chip->dev,
+				"vbus_enable: waited %d tries for vSafe0V (last=%d uV)\n",
+				tries, vbus_uv);
 			msleep(100);
+		}
 	}
+
+	regmap_read(chip->regmap, chip->base + BATIF_INT_RT_STS, &batif_rt);
+	regmap_read(chip->regmap, chip->base + INT_RT_STS, &usbin_rt);
+	regmap_read(chip->regmap, chip->base + MISC_INT_RT_STS, &misc_rt);
+	dev_dbg(chip->dev,
+		"vbus_enable: typec4=0x%02x pwr=0x%02x batif=0x%02x usbin=0x%02x misc=0x%02x max=%u uA\n",
+		typec_stat, pwr_stat, batif_rt, usbin_rt, misc_rt,
+		chip->otg_max_ua);
 
 	ret = regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
 				 USBIN_SUSPEND_BIT, USBIN_SUSPEND_BIT);
@@ -771,7 +803,13 @@ resume_usbin:
 static int smb_vbus_disable(struct regulator_dev *rdev)
 {
 	struct smb_chip *chip = rdev_get_drvdata(rdev);
+	unsigned int otg_stat = 0, otg_irq_sts = 0;
 	int ret, rc;
+
+	regmap_read(chip->regmap, chip->base + OTG_STATUS, &otg_stat);
+	regmap_read(chip->regmap, chip->base + OTG_INT_RT_STS, &otg_irq_sts);
+	dev_dbg(chip->dev, "vbus_disable: otg_st=0x%02x irq_rt=0x%02x\n",
+		otg_stat, otg_irq_sts);
 
 	ret = smb_set_otg_current_limit(chip, OTG_CURRENT_MIN_UA);
 

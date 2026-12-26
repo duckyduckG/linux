@@ -120,8 +120,11 @@ static void gen1_typec_pbs_wa(struct gen1_typec_port *port, bool sink)
 	if (!ret)
 		ret = regmap_write(port->regmap,
 				   misc_base + TM_IO_DTEST4_SEL, val);
-	if (!ret)
+	if (!ret) {
+		dev_dbg(port->dev, "pbs_wa: sink=%d -> TM_IO_DTEST4_SEL=0x%02x\n",
+			sink, val);
 		return;
+	}
 
 	dev_warn(port->dev,
 		 "failed to update GEN1 Type-C PBS workaround: %d\n",
@@ -174,6 +177,9 @@ static int gen1_typec_set_vbus(struct tcpc_dev *tcpc, bool on, bool sink)
 		return 0;
 
 	mutex_lock(&port->lock);
+
+	dev_dbg(port->dev, "set_vbus: on=%d sink=%d cur=%d\n",
+		on, sink, port->vbus_enabled);
 
 	if (port->vbus_enabled == on)
 		goto out;
@@ -250,6 +256,8 @@ static int gen1_typec_get_cc(struct tcpc_dev *tcpc,
 	orientation_cc2 = !!(status4 & CC_ORIENTATION);
 
 	if (status4 & UFP_DFP_MODE_STATUS) {
+		dev_dbg(port->dev, "get_cc DFP: status2=0x%02x status4=0x%02x\n",
+			status2, status4);
 		/* Local port is DFP/source; decode the partner's Rd/Ra. */
 		switch (status2 & DFP_TYPEC_MASK) {
 		case DFP_RA_RA:
@@ -375,6 +383,8 @@ static int gen1_typec_set_vconn(struct tcpc_dev *tcpc, bool on)
 	if (ret)
 		goto out;
 
+	dev_dbg(port->dev, "set_vconn: on=%d status4=0x%02x\n", on, status4);
+
 	/* VCONN is driven on the inactive CC pin. */
 	orientation = (status4 & CC_ORIENTATION) ?
 		      0 : VCONN_EN_ORIENTATION;
@@ -469,6 +479,9 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 
 	if (!regmap_read(port->regmap, port->base +
 			 TYPEC_STATUS_4_REG, &status4)) {
+		dev_dbg(port->dev, "irq: status4=0x%02x vbus=%d->%d\n",
+			status4, port->vbus_present,
+			!!(status4 & TYPEC_VBUS_STATUS));
 		if (status4 & TYPEC_VBUS_ERROR)
 			dev_warn_ratelimited(port->dev, "Type-C VBUS error\n");
 
