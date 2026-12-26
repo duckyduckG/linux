@@ -149,6 +149,19 @@ int q6cvp_set_tx_mute(struct q6voice_session *cvp, bool mute)
 }
 EXPORT_SYMBOL_GPL(q6cvp_set_tx_mute);
 
+int q6cvp_set_rx_mute(struct q6voice_session *cvp, bool mute)
+{
+	struct vss_ivolume_cmd_mute_v2_cmd cmd = {};
+
+	cmd.hdr.pkt_size = sizeof(cmd);
+	cmd.hdr.opcode = VSS_IVOLUME_CMD_MUTE_V2;
+	cmd.direction = VSS_IVOLUME_DIRECTION_RX;
+	cmd.mute_flag = mute;
+
+	return q6voice_common_send(cvp, &cmd.hdr);
+}
+EXPORT_SYMBOL_GPL(q6cvp_set_rx_mute);
+
 static int q6cvp_probe(struct apr_device *adev)
 {
 	return q6voice_common_probe(adev, Q6VOICE_SERVICE_CVP);

@@ -159,12 +159,39 @@ static int q6voice_tx_capture_switch_put(struct snd_kcontrol *kcontrol,
 	return 1;
 }
 
+static int q6voice_rx_playback_switch_get(struct snd_kcontrol *kcontrol,
+					  struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
+	struct q6voice *v = snd_soc_component_get_drvdata(c);
+
+	ucontrol->value.integer.value[0] = !q6voice_get_rx_mute(v, Q6VOICE_PATH_VOICE);
+	return 0;
+}
+
+static int q6voice_rx_playback_switch_put(struct snd_kcontrol *kcontrol,
+					  struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
+	struct q6voice *v = snd_soc_component_get_drvdata(c);
+	bool mute = !ucontrol->value.integer.value[0];
+
+	if (mute == q6voice_get_rx_mute(v, Q6VOICE_PATH_VOICE))
+		return 0;
+
+	q6voice_set_rx_mute(v, Q6VOICE_PATH_VOICE, mute);
+	return 1;
+}
+
 static const struct snd_kcontrol_new q6voice_controls[] = {
 	SOC_SINGLE_BOOL_EXT("Voice Tx Mute", 0,
 			    q6voice_tx_mute_get, q6voice_tx_mute_put),
 	SOC_SINGLE_BOOL_EXT("Voice Tx Capture Switch", 0,
 			    q6voice_tx_capture_switch_get,
 			    q6voice_tx_capture_switch_put),
+	SOC_SINGLE_BOOL_EXT("Voice Rx Playback Switch", 0,
+			    q6voice_rx_playback_switch_get,
+			    q6voice_rx_playback_switch_put),
 };
 
 static const struct snd_kcontrol_new voice_tx_mixer_controls[] = {
