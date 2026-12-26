@@ -27,6 +27,8 @@
 #define DW9807_CTRL_DELAY_US	1000
 
 #define DW9807_CTL_ADDR		0x02
+#define DW9807_CTL_PD		BIT(0)
+#define DW9807_CTL_RING		BIT(1)
 /*
  * DW9807 separates two registers to control the VCM position.
  * One for MSB value, another is LSB value.
@@ -35,6 +37,8 @@
 #define DW9807_LSB_ADDR		0x04
 #define DW9807_STATUS_ADDR	0x05
 #define DW9807_MODE_ADDR	0x06
+#define DW9807_MODE_SAC_SHIFT	6
+#define DW9807_MODE_PRESC_MASK	0x07
 #define DW9807_RESONANCE_ADDR	0x07
 
 #define MAX_RETRY		10
@@ -44,6 +48,9 @@ struct dw9807_device {
 	struct v4l2_subdev sd;
 	struct regulator *vdd;
 	u16 current_val;
+	bool ring_mode;
+	u8 mode_val;
+	u8 vcm_freq;
 };
 
 static inline struct dw9807_device *sd_to_dw9807_vcm(
@@ -196,6 +203,22 @@ static int dw9807_probe(struct i2c_client *client)
 		dw9807_dev->vdd = NULL;
 	}
 
+	dw9807_dev->ring_mode = device_property_read_bool(&client->dev,
+							  "dongwoon,ring-mode");
+	if (dw9807_dev->ring_mode) {
+		u32 sac_mode = 0, presc = 0, vcm_freq = 0;
+
+		device_property_read_u32(&client->dev, "dongwoon,sac-mode",
+					 &sac_mode);
+		device_property_read_u32(&client->dev, "dongwoon,clock-presc",
+					 &presc);
+		device_property_read_u32(&client->dev, "dongwoon,vcm-freq",
+					 &vcm_freq);
+		dw9807_dev->mode_val = ((sac_mode & 0x03) << DW9807_MODE_SAC_SHIFT) |
+				       (presc & DW9807_MODE_PRESC_MASK);
+		dw9807_dev->vcm_freq = vcm_freq & 0xff;
+	}
+
 	v4l2_i2c_subdev_init(&dw9807_dev->sd, client, &dw9807_ops);
 	dw9807_dev->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
 	dw9807_dev->sd.internal_ops = &dw9807_int_ops;
@@ -285,7 +308,10 @@ static int  __maybe_unused dw9807_vcm_resume(struct device *dev)
 	struct i2c_client *client = to_i2c_client(dev);
 	struct v4l2_subdev *sd = i2c_get_clientdata(client);
 	struct dw9807_device *dw9807_dev = sd_to_dw9807_vcm(sd);
-	const char tx_data[2] = { DW9807_CTL_ADDR, 0x00 };
+	const char tx_data[2] = {
+		DW9807_CTL_ADDR,
+		dw9807_dev->ring_mode ? DW9807_CTL_RING : 0x00,
+	};
 	int ret, val;
 
 	if (dw9807_dev->vdd) {
@@ -302,6 +328,20 @@ static int  __maybe_unused dw9807_vcm_resume(struct device *dev)
 		if (dw9807_dev->vdd)
 			regulator_disable(dw9807_dev->vdd);
 		return ret;
+	}
+
+	if (dw9807_dev->ring_mode) {
+		const char mode_cmd[2] = { DW9807_MODE_ADDR, dw9807_dev->mode_val };
+		const char freq_cmd[2] = { DW9807_RESONANCE_ADDR, dw9807_dev->vcm_freq };
+
+		usleep_range(100, 200);
+		ret = i2c_master_send(client, mode_cmd, sizeof(mode_cmd));
+		if (ret < 0)
+			dev_warn(&client->dev, "I2C write MODE fail ret = %d\n", ret);
+
+		ret = i2c_master_send(client, freq_cmd, sizeof(freq_cmd));
+		if (ret < 0)
+			dev_warn(&client->dev, "I2C write RESONANCE fail ret = %d\n", ret);
 	}
 
 	for (val = dw9807_dev->current_val % DW9807_CTRL_STEPS;
