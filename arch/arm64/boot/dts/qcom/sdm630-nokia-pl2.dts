@@ -1199,6 +1199,9 @@
 		compatible = "dongwoon,dw9807-vcm";
 		reg = <0x0c>;
 		vdd-supply = <&rear_cam_vaf>;
+		dongwoon,ring-mode;
+		dongwoon,sac-mode = <1>;
+		dongwoon,vcm-freq = <0x7a>;
 	};
 
 	/* Rear camera: Samsung S5K3P3 (16 MP) */
