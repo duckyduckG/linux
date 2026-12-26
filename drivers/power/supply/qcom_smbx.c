@@ -721,6 +721,26 @@ static int smb_vbus_enable(struct regulator_dev *rdev)
 		return -EBUSY;
 	}
 
+	/*
+	 * Wait for any lingering VBUS charge to discharge below vSafe0V
+	 * (800 mV) before enabling OTG boost. Rapid replugs can otherwise
+	 * start the boost converter into residual VBUS capacitance and
+	 * trigger PM660 GP_FAULT0.
+	 */
+	if (!IS_ERR_OR_NULL(chip->usb_in_v_chan)) {
+		int vbus_uv = 0, tries;
+
+		for (tries = 0; tries < 25; tries++) {
+			if (iio_read_channel_processed(chip->usb_in_v_chan,
+						       &vbus_uv) < 0 ||
+			    vbus_uv <= 800000)
+				break;
+			usleep_range(20000, 30000);
+		}
+		if (tries > 0)
+			msleep(100);
+	}
+
 	ret = regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
 				 USBIN_SUSPEND_BIT, USBIN_SUSPEND_BIT);
 	if (ret)
