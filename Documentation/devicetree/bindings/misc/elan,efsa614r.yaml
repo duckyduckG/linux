@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/elan,efsa614r.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Elan EFSA614R QSEE-backed fingerprint sensor
+
+maintainers:
+  - Aman <duckyduckg65@gmail.com>
+
+description:
+  Elan EFSA614R capacitive fingerprint sensor whose SPI bus is owned by
+  Qualcomm TrustZone (QSEE). Linux controls sensor power, reset, and
+  interrupt GPIOs and loads the signed trusted application via QSEECOM.
+
+properties:
+  compatible:
+    const: elan,efsa614r
+
+  firmware-name:
+    $ref: /schemas/types.yaml#/definitions/string
+    description:
+      Path relative to /lib/firmware of the signed QSEE trusted application
+      image (e.g. qcom/sdm630/nokia/pl2/elanfp64.mbn).
+
+  vdd-supply:
+    description: Power supply for the fingerprint sensor (e.g. 3.3 V AVDD).
+
+  reset-gpios:
+    maxItems: 1
+    description: Active-low hardware reset GPIO.
+
+  interrupt-gpios:
+    maxItems: 1
+    description: Active-high finger-detect interrupt GPIO.
+
+required:
+  - compatible
+  - firmware-name
+  - reset-gpios
+  - interrupt-gpios
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    fingerprint {
+        compatible = "elan,efsa614r";
+        firmware-name = "qcom/sdm630/nokia/pl2/elanfp64.mbn";
+        vdd-supply = <&fp_avdd_vreg>;
+        reset-gpios = <&tlmm 20 GPIO_ACTIVE_LOW>;
+        interrupt-gpios = <&tlmm 72 GPIO_ACTIVE_HIGH>;
+    };
