@@ -48,7 +48,7 @@
 	(S5K3P3_LINK_FREQ_FULL * 2 * S5K3P3_DATA_LANES / 10)
 
 #define S5K3P3_EXPOSURE_MIN		4
-#define S5K3P3_EXPOSURE_MARGIN		4
+#define S5K3P3_EXPOSURE_MARGIN		8
 #define S5K3P3_VTS_MAX			0xffff
 #define S5K3P3_GAIN_MIN			32
 #define S5K3P3_GAIN_MAX			512
@@ -261,7 +261,7 @@ static const struct s5k3p3_mode s5k3p3_modes[] = {
 		.height = 1740,
 		.hts_def = 0x14a2,
 		.vts_def = 0x0dc8,
-		.exp_def = 0x0100,
+		.exp_def = 0x06e0,
 		.link_freq_idx = 0,
 		.pixel_rate = S5K3P3_PIXEL_RATE_BIN,
 		.reg_list = s5k3p3_2316x1740_regs,
@@ -272,7 +272,7 @@ static const struct s5k3p3_mode s5k3p3_modes[] = {
 		.height = 3480,
 		.hts_def = 0x141c,
 		.vts_def = 0x0e2a,
-		.exp_def = 0x0100,
+		.exp_def = 0x06e0,
 		.link_freq_idx = 1,
 		.pixel_rate = S5K3P3_PIXEL_RATE_FULL,
 		.reg_list = s5k3p3_4632x3480_regs,
