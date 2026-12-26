@@ -341,21 +341,24 @@ static int s5k3p3_power_off(struct device *dev)
 static int s5k3p3_identify(struct s5k3p3 *s5k3p3)
 {
 	u64 val = 0;
-	int ret;
+	int ret, attempt;
 
-	ret = cci_read(s5k3p3->regmap, S5K3P3_REG_CHIP_ID, &val, NULL);
+	for (attempt = 0; attempt < 3; attempt++) {
+		ret = cci_read(s5k3p3->regmap, S5K3P3_REG_CHIP_ID, &val, NULL);
+		if (!ret && val == S5K3P3_CHIP_ID) {
+			dev_info(s5k3p3->dev, "Detected S5K3P3 sensor (id 0x%04x)\n",
+				 S5K3P3_CHIP_ID);
+			return 0;
+		}
+		fsleep(10 * USEC_PER_MSEC);
+	}
+
 	if (ret)
 		return ret;
 
-	if (val != S5K3P3_CHIP_ID) {
-		dev_err(s5k3p3->dev, "chip id 0x%04llx (want 0x%04x)\n",
-			val, S5K3P3_CHIP_ID);
-		return -ENODEV;
-	}
-
-	dev_info(s5k3p3->dev, "Detected S5K3P3 sensor (id 0x%04x)\n",
-		 S5K3P3_CHIP_ID);
-	return 0;
+	dev_err(s5k3p3->dev, "chip id 0x%04llx (want 0x%04x)\n",
+		val, S5K3P3_CHIP_ID);
+	return -ENODEV;
 }
 
 static int s5k3p3_write_globals(struct s5k3p3 *s5k3p3)

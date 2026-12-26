@@ -403,21 +403,24 @@ static int s5k4h8_power_off(struct device *dev)
 static int s5k4h8_identify(struct s5k4h8 *s5k4h8)
 {
 	u64 val = 0;
-	int ret;
+	int ret, attempt;
 
-	ret = cci_read(s5k4h8->regmap, S5K4H8_REG_CHIP_ID, &val, NULL);
+	for (attempt = 0; attempt < 3; attempt++) {
+		ret = cci_read(s5k4h8->regmap, S5K4H8_REG_CHIP_ID, &val, NULL);
+		if (!ret && val == S5K4H8_CHIP_ID) {
+			dev_info(s5k4h8->dev, "Detected S5K4H8 sensor (id 0x%04x)\n",
+				 S5K4H8_CHIP_ID);
+			return 0;
+		}
+		fsleep(10 * USEC_PER_MSEC);
+	}
+
 	if (ret)
 		return ret;
 
-	if (val != S5K4H8_CHIP_ID) {
-		dev_err(s5k4h8->dev, "chip id 0x%04llx (want 0x%04x)\n",
-			val, S5K4H8_CHIP_ID);
-		return -ENODEV;
-	}
-
-	dev_info(s5k4h8->dev, "Detected S5K4H8 sensor (id 0x%04x)\n",
-		 S5K4H8_CHIP_ID);
-	return 0;
+	dev_err(s5k4h8->dev, "chip id 0x%04llx (want 0x%04x)\n",
+		val, S5K4H8_CHIP_ID);
+	return -ENODEV;
 }
 
 static int s5k4h8_write_globals(struct s5k4h8 *s5k4h8)
