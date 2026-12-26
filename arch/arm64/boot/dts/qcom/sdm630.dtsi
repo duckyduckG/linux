@@ -2356,6 +2356,29 @@
 			};
 		};
 
+		jpeg0: jpeg@ca1c000 {
+			compatible = "qcom,sdm660-jpeg";
+			reg = <0x0ca1c000 0x4000>,
+			      <0x0ca60000 0x3000>;
+			reg-names = "jpeg_hw", "jpeg_vbif";
+			interrupts = <GIC_SPI 316 IRQ_TYPE_EDGE_RISING>;
+			clocks = <&mmcc CAMSS_AHB_CLK>,
+				 <&mmcc CAMSS_TOP_AHB_CLK>,
+				 <&mmcc CAMSS_JPEG0_CLK>,
+				 <&mmcc CAMSS_JPEG_AHB_CLK>,
+				 <&mmcc CAMSS_JPEG_AXI_CLK>;
+			clock-names = "ahb",
+				      "top_ahb",
+				      "core",
+				      "jpeg_ahb",
+				      "jpeg_axi";
+			interconnects = <&mnoc 1 &bimc 5>;
+			interconnect-names = "jpeg-mem";
+			iommus = <&mmss_smmu 0x800>;
+			power-domains = <&mmcc CAMSS_TOP_GDSC>;
+			status = "disabled";
+		};
+
 		venus: video-codec@cc00000 {
 			compatible = "qcom,sdm660-venus";
 			reg = <0x0cc00000 0xff000>;
