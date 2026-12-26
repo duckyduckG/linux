@@ -35,6 +35,8 @@ properties:
     maxItems: 1
     description: Active-high finger-detect interrupt GPIO.
 
+  wakeup-source: true
+
 required:
   - compatible
   - firmware-name
