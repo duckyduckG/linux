@@ -572,6 +572,18 @@ source "drivers/misc/c2port/Kconfig"
 source "drivers/misc/eeprom/Kconfig"
 source "drivers/misc/cb710/Kconfig"
 source "drivers/misc/lis3lv02d/Kconfig"
+config ELAN_QSEE
+	tristate "Elan QSEE-backed fingerprint sensor transport"
+	depends on QCOM_QSEECOM && QCOM_TZMEM
+	help
+	  Support for Elan SPI capacitive fingerprint sensors whose SPI bus
+	  is owned by Qualcomm TrustZone (QSEE). Loads the signed trusted
+	  application named by DT firmware-name and exposes /dev/elan_qsee
+	  and /dev/elan_qsee_listener for a userspace worker.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called elan-qsee.
+
 source "drivers/misc/altera-stapl/Kconfig"
 source "drivers/misc/mei/Kconfig"
 source "drivers/misc/vmw_vmci/Kconfig"
