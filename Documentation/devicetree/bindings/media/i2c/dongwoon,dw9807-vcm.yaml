@@ -24,6 +24,9 @@ properties:
   vdd-supply:
     description: Optional VCM power supply regulator.
 
+  vio-supply:
+    description: Optional I2C I/O power supply regulator.
+
   dongwoon,ring-mode:
     type: boolean
     description:
