@@ -23,6 +23,8 @@
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/pm.h>
+#include <linux/pm_wakeup.h>
 #include <linux/poll.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
@@ -85,6 +87,8 @@ struct elan_qsee {
 
 	u32 app_id;
 	bool started;
+	bool irq_wake_enabled;
+	bool irq_disabled;
 };
 
 static int elan_listener_serve(u32 id, void *priv);
@@ -192,16 +196,17 @@ static long elan_cmd_ioctl(struct file *file, unsigned int cmd, unsigned long ar
 		if (copy_from_user(&q, argp, sizeof(q)))
 			return -EFAULT;
 		if (!q.timeout_ms) {
-			d->irq_seen = false;
-			q.pending = gpiod_get_value_cansleep(d->irq) > 0 ? 1 : 0;
+			bool seen = xchg(&d->irq_seen, false);
+
+			q.pending = (seen || gpiod_get_value_cansleep(d->irq) > 0) ? 1 : 0;
 			return copy_to_user(argp, &q, sizeof(q)) ? -EFAULT : 0;
 		}
 		if (gpiod_get_value_cansleep(d->irq) > 0)
-			d->irq_seen = true;
-		left = wait_event_interruptible_timeout(d->irq_wq, d->irq_seen,
+			WRITE_ONCE(d->irq_seen, true);
+		left = wait_event_interruptible_timeout(d->irq_wq,
+							READ_ONCE(d->irq_seen),
 							msecs_to_jiffies(q.timeout_ms));
-		q.pending = d->irq_seen ? 1 : 0;
-		d->irq_seen = false;
+		q.pending = xchg(&d->irq_seen, false) ? 1 : 0;
 		if (copy_to_user(argp, &q, sizeof(q)))
 			return -EFAULT;
 		return left < 0 ? left : 0;
@@ -219,11 +224,22 @@ static long elan_cmd_ioctl(struct file *file, unsigned int cmd, unsigned long ar
 	}
 }
 
+static __poll_t elan_cmd_poll(struct file *file, poll_table *wait)
+{
+	struct elan_qsee *d = file->private_data;
+
+	poll_wait(file, &d->irq_wq, wait);
+	if (READ_ONCE(d->irq_seen))
+		return EPOLLIN | EPOLLRDNORM;
+	return 0;
+}
+
 static const struct file_operations elan_cmd_fops = {
 	.owner = THIS_MODULE,
 	.open = elan_cmd_open,
 	.release = elan_cmd_release,
 	.unlocked_ioctl = elan_cmd_ioctl,
+	.poll = elan_cmd_poll,
 	.llseek = noop_llseek,
 };
 
@@ -453,7 +469,9 @@ static irqreturn_t elan_irq_thread(int irq, void *data)
 {
 	struct elan_qsee *d = data;
 
-	d->irq_seen = true;
+	if (device_may_wakeup(d->dev))
+		pm_wakeup_event(d->dev, 2000);
+	WRITE_ONCE(d->irq_seen, true);
 	wake_up_interruptible(&d->irq_wq);
 	return IRQ_HANDLED;
 }
@@ -628,6 +646,9 @@ static int elan_probe(struct platform_device *pdev)
 	ret = misc_register(&d->lst_misc);
 	if (ret)
 		goto err_cmd;
+
+	device_init_wakeup(&pdev->dev,
+			   of_property_read_bool(pdev->dev.of_node, "wakeup-source"));
 	return 0;
 
 err_cmd:
@@ -666,6 +687,50 @@ static void elan_remove(struct platform_device *pdev)
 		regulator_disable(d->vdd);
 }
 
+static int elan_suspend(struct device *dev)
+{
+	struct elan_qsee *d = dev_get_drvdata(dev);
+
+	if (device_may_wakeup(dev) && d->started) {
+		if (!enable_irq_wake(d->irq_num))
+			d->irq_wake_enabled = true;
+	} else {
+		disable_irq(d->irq_num);
+		d->irq_disabled = true;
+		if (d->vdd_on) {
+			regulator_disable(d->vdd);
+			d->vdd_on = false;
+		}
+	}
+
+	return 0;
+}
+
+static int elan_resume(struct device *dev)
+{
+	struct elan_qsee *d = dev_get_drvdata(dev);
+	int ret = 0;
+
+	if (d->irq_wake_enabled) {
+		disable_irq_wake(d->irq_num);
+		d->irq_wake_enabled = false;
+	}
+	if (d->irq_disabled) {
+		if (d->vdd && !d->vdd_on) {
+			ret = regulator_enable(d->vdd);
+			if (ret)
+				return ret;
+			d->vdd_on = true;
+		}
+		enable_irq(d->irq_num);
+		d->irq_disabled = false;
+	}
+
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(elan_pm_ops, elan_suspend, elan_resume);
+
 static const struct of_device_id elan_of_match[] = {
 	{ .compatible = "elan,efsa614r" },
 	{}
@@ -677,6 +742,7 @@ static struct platform_driver elan_driver = {
 	.remove = elan_remove,
 	.driver = {
 		.name = "elan-qsee",
+		.pm = pm_sleep_ptr(&elan_pm_ops),
 		.of_match_table = elan_of_match,
 	},
 };
