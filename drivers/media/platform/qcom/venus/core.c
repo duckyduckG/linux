@@ -647,8 +647,21 @@ static __maybe_unused int venus_runtime_suspend(struct device *dev)
 	int ret;
 
 	ret = hfi_core_suspend(core);
-	if (ret)
+	if (ret) {
+		if (ret == -ETIMEDOUT) {
+			if (!test_bit(0, &core->sys_error)) {
+				dev_warn(dev, "HFI suspend timed out, scheduling SSR recovery\n");
+				venus_event_notify(core, EVT_SYS_WATCHDOG_TIMEOUT);
+			}
+			/*
+			 * Return -EBUSY so the runtime PM core does not record
+			 * a fatal runtime_error (-110) that would block
+			 * pm_runtime_get_sync() inside venus_sys_error_handler().
+			 */
+			return -EBUSY;
+		}
 		return ret;
+	}
 
 	if (pm_ops->core_power) {
 		ret = pm_ops->core_power(core, POWER_OFF);
