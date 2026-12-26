@@ -155,11 +155,6 @@
 		#address-cells = <0x02>;
 		#size-cells = <0x02>;
 
-		removed_region0@85800000 {
-			reg = <0x00 0x85800000 0x00 0x3700000>;
-			no-map;
-		};
-
 		adsp_region {
 			size = <0x00 0x800000>;
 			reusable;
