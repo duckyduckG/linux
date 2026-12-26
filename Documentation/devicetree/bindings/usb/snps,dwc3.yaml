@@ -75,6 +75,8 @@ properties:
   resets:
     minItems: 1
 
+  wakeup-source: true
+
 unevaluatedProperties: false
 
 required:
