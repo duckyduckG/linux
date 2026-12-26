@@ -431,6 +431,8 @@ struct smb_chip {
 	struct iio_channel *usb_in_i_chan;
 	struct iio_channel *usb_in_v_chan;
 
+	unsigned int otg_max_ua;
+
 	struct power_supply *chg_psy;
 };
 
@@ -654,6 +656,9 @@ static int smb_enable_otg_wa(struct smb_chip *chip)
 	int ret, i, retry;
 
 	for (i = 0; i < ARRAY_SIZE(startup_current_ua); i++) {
+		if (startup_current_ua[i] > chip->otg_max_ua)
+			break;
+
 		ret = smb_set_otg_current_limit(chip, startup_current_ua[i]);
 		if (ret)
 			return ret;
@@ -673,7 +678,7 @@ static int smb_enable_otg_wa(struct smb_chip *chip)
 
 			if (status & BOOST_SOFTSTART_DONE_BIT)
 				return smb_set_otg_current_limit(
-						chip, OTG_CURRENT_DEFAULT_UA);
+						chip, chip->otg_max_ua);
 		}
 
 		ret = regmap_write(chip->regmap, chip->base + CMD_OTG, 0);
@@ -796,11 +801,23 @@ static const struct regulator_desc smb_vbus_reg_desc = {
 	.n_voltages = 1,
 };
 
-static int smb_register_vbus_regulator(struct smb_chip *chip)
+static int smb_register_vbus_regulator(struct smb_chip *chip,
+				       struct device_node *vbus_node)
 {
 	struct regulator_config config = {};
 	struct regulator_dev *rdev;
+	u32 max_ua;
 	int ret;
+
+	chip->otg_max_ua = OTG_CURRENT_DEFAULT_UA;
+	if (!of_property_read_u32(vbus_node, "regulator-max-microamp",
+				  &max_ua)) {
+		max_ua = clamp_t(u32, max_ua, OTG_CURRENT_MIN_UA,
+				 OTG_CURRENT_MAX_UA);
+		max_ua = rounddown(max_ua - OTG_CURRENT_MIN_UA,
+				   OTG_CURRENT_STEP_UA) + OTG_CURRENT_MIN_UA;
+		chip->otg_max_ua = max_ua;
+	}
 
 	/* Configure OTG boost for software control via CMD_OTG */
 	ret = regmap_update_bits(chip->regmap, chip->base + OTG_CFG,
@@ -1350,9 +1367,8 @@ static int smb_probe(struct platform_device *pdev)
 		vbus_node = of_get_child_by_name(chip->dev->of_node,
 						 "vbus");
 		if (vbus_node) {
+			rc = smb_register_vbus_regulator(chip, vbus_node);
 			of_node_put(vbus_node);
-
-			rc = smb_register_vbus_regulator(chip);
 			if (rc < 0)
 				return rc;
 		}
