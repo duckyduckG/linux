@@ -1150,6 +1150,7 @@
 	maximum-speed = "high-speed";
 	phys = <&qusb2phy0>;
 	phy-names = "usb2-phy";
+	wakeup-source;
 
 	dr_mode = "otg";
 	usb-role-switch;
