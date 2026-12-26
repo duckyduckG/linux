@@ -477,6 +477,7 @@
 };
 
 &pm660_vbus_vreg {
+	regulator-max-microamp = <500000>;
 	status = "okay";
 };
 
