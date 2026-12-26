@@ -1165,6 +1165,10 @@
 	};
 };
 
+&jpeg0 {
+	status = "okay";
+};
+
 &camss {
 	vdda-supply = <&vreg_l1a_1p225>;
 	vdd_sec-supply = <&vreg_l1b_0p925>;
