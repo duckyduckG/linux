@@ -20,12 +20,17 @@ struct q6voice *q6voice_create(struct device *dev);
 int q6voice_start(struct q6voice *v, enum q6voice_path_type path, bool capture);
 int q6voice_stop(struct q6voice *v, enum q6voice_path_type path, bool capture);
 
+#define Q6VOICE_RX_VOL_MAX	48 /* -48 dB .. 0 dB in 1 dB steps */
+
 bool q6voice_get_tx_mute(struct q6voice *v, enum q6voice_path_type path);
 void q6voice_set_tx_mute(struct q6voice *v, enum q6voice_path_type path,
 			 bool mute);
 bool q6voice_get_rx_mute(struct q6voice *v, enum q6voice_path_type path);
 void q6voice_set_rx_mute(struct q6voice *v, enum q6voice_path_type path,
 			 bool mute);
+unsigned int q6voice_get_rx_vol(struct q6voice *v, enum q6voice_path_type path);
+void q6voice_set_rx_vol(struct q6voice *v, enum q6voice_path_type path,
+			unsigned int vol);
 
 int q6voice_get_port(struct q6voice *v, enum q6voice_path_type path,
 		     bool capture);
