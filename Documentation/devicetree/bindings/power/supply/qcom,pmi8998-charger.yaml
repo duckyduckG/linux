@@ -49,6 +49,15 @@ properties:
     description:
       Regulator providing VBUS when the charger operates in USB host mode.
 
+    properties:
+      regulator-max-microamp:
+        description:
+          Maximum OTG VBUS boost current limit in microamps (250 mA step).
+          Defaults to 1500000 uA if omitted.
+        minimum: 250000
+        maximum: 2000000
+        default: 1500000
+
     unevaluatedProperties: false
 
 required:
