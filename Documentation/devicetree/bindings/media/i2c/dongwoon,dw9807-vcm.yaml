@@ -24,6 +24,39 @@ properties:
   vdd-supply:
     description: Optional VCM power supply regulator.
 
+  dongwoon,ring-mode:
+    type: boolean
+    description:
+      Enable internal ringing control (RING bit in CTL register 0x02) for
+      Smart Actuator Control (SAC) damped lens settling.
+
+  dongwoon,sac-mode:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description:
+      Smart Actuator Control (SAC) mode select written to MODE register 0x06
+      bits [7:6] when dongwoon,ring-mode is set (0 = Direct, 1 = SAC3,
+      2 = SAC4, 3 = SAC5).
+    enum: [0, 1, 2, 3]
+    default: 0
+
+  dongwoon,clock-presc:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description:
+      Internal clock prescaler written to MODE register 0x06 bits [2:0] when
+      dongwoon,ring-mode is set.
+    minimum: 0
+    maximum: 7
+    default: 0
+
+  dongwoon,vcm-freq:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description:
+      Resonant period / Tvib value written to RESONANCE register 0x07 when
+      dongwoon,ring-mode is set.
+    minimum: 0
+    maximum: 255
+    default: 0
+
 required:
   - compatible
   - reg
