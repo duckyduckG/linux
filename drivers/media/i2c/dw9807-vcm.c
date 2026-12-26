@@ -47,6 +47,7 @@ struct dw9807_device {
 	struct v4l2_ctrl_handler ctrls_vcm;
 	struct v4l2_subdev sd;
 	struct regulator *vdd;
+	struct regulator *vio;
 	u16 current_val;
 	bool ring_mode;
 	u8 mode_val;
@@ -203,6 +204,15 @@ static int dw9807_probe(struct i2c_client *client)
 		dw9807_dev->vdd = NULL;
 	}
 
+	dw9807_dev->vio = devm_regulator_get_optional(&client->dev, "vio");
+	if (IS_ERR(dw9807_dev->vio)) {
+		if (PTR_ERR(dw9807_dev->vio) != -ENODEV)
+			return dev_err_probe(&client->dev,
+					     PTR_ERR(dw9807_dev->vio),
+					     "failed to get vio regulator\n");
+		dw9807_dev->vio = NULL;
+	}
+
 	dw9807_dev->ring_mode = device_property_read_bool(&client->dev,
 							  "dongwoon,ring-mode");
 	if (dw9807_dev->ring_mode) {
@@ -237,7 +247,7 @@ static int dw9807_probe(struct i2c_client *client)
 	if (rval < 0)
 		goto err_cleanup;
 
-	if (dw9807_dev->vdd) {
+	if (dw9807_dev->vdd || dw9807_dev->vio) {
 		pm_runtime_set_suspended(&client->dev);
 		pm_runtime_enable(&client->dev);
 	} else {
@@ -293,6 +303,8 @@ static int __maybe_unused dw9807_vcm_suspend(struct device *dev)
 
 	if (dw9807_dev->vdd)
 		regulator_disable(dw9807_dev->vdd);
+	if (dw9807_dev->vio)
+		regulator_disable(dw9807_dev->vio);
 
 	return ret < 0 ? ret : 0;
 }
@@ -314,12 +326,23 @@ static int  __maybe_unused dw9807_vcm_resume(struct device *dev)
 	};
 	int ret, val;
 
-	if (dw9807_dev->vdd) {
-		ret = regulator_enable(dw9807_dev->vdd);
+	if (dw9807_dev->vio) {
+		ret = regulator_enable(dw9807_dev->vio);
 		if (ret)
 			return ret;
-		usleep_range(2000, 3000);
 	}
+
+	if (dw9807_dev->vdd) {
+		ret = regulator_enable(dw9807_dev->vdd);
+		if (ret) {
+			if (dw9807_dev->vio)
+				regulator_disable(dw9807_dev->vio);
+			return ret;
+		}
+	}
+
+	if (dw9807_dev->vdd || dw9807_dev->vio)
+		usleep_range(2000, 3000);
 
 	/* Power on */
 	ret = i2c_master_send(client, tx_data, sizeof(tx_data));
@@ -327,6 +350,8 @@ static int  __maybe_unused dw9807_vcm_resume(struct device *dev)
 		dev_err(&client->dev, "I2C write CTL fail ret = %d\n", ret);
 		if (dw9807_dev->vdd)
 			regulator_disable(dw9807_dev->vdd);
+		if (dw9807_dev->vio)
+			regulator_disable(dw9807_dev->vio);
 		return ret;
 	}
 
