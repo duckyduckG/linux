@@ -5,6 +5,7 @@
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <sound/soc.h>
+#include <sound/tlv.h>
 #include <dt-bindings/sound/qcom,q6afe.h>
 #include <dt-bindings/sound/qcom,q6voice.h>
 #include "q6voice.h"
@@ -183,6 +184,35 @@ static int q6voice_rx_playback_switch_put(struct snd_kcontrol *kcontrol,
 	return 1;
 }
 
+static int q6voice_rx_vol_get(struct snd_kcontrol *kcontrol,
+			      struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
+	struct q6voice *v = snd_soc_component_get_drvdata(c);
+
+	ucontrol->value.integer.value[0] =
+		q6voice_get_rx_vol(v, Q6VOICE_PATH_VOICE);
+	return 0;
+}
+
+static int q6voice_rx_vol_put(struct snd_kcontrol *kcontrol,
+			      struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
+	struct q6voice *v = snd_soc_component_get_drvdata(c);
+	unsigned int vol = ucontrol->value.integer.value[0];
+
+	if (vol > Q6VOICE_RX_VOL_MAX)
+		return -EINVAL;
+	if (vol == q6voice_get_rx_vol(v, Q6VOICE_PATH_VOICE))
+		return 0;
+
+	q6voice_set_rx_vol(v, Q6VOICE_PATH_VOICE, vol);
+	return 1;
+}
+
+static const DECLARE_TLV_DB_SCALE(q6voice_rx_vol_tlv, -4800, 100, 0);
+
 static const struct snd_kcontrol_new q6voice_controls[] = {
 	SOC_SINGLE_BOOL_EXT("Voice Tx Mute", 0,
 			    q6voice_tx_mute_get, q6voice_tx_mute_put),
@@ -192,6 +222,10 @@ static const struct snd_kcontrol_new q6voice_controls[] = {
 	SOC_SINGLE_BOOL_EXT("Voice Rx Playback Switch", 0,
 			    q6voice_rx_playback_switch_get,
 			    q6voice_rx_playback_switch_put),
+	SOC_SINGLE_EXT_TLV("Voice Rx Playback Volume", 0, 0,
+			   Q6VOICE_RX_VOL_MAX, 0,
+			   q6voice_rx_vol_get, q6voice_rx_vol_put,
+			   q6voice_rx_vol_tlv),
 };
 
 static const struct snd_kcontrol_new voice_tx_mixer_controls[] = {

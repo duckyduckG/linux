@@ -27,7 +27,11 @@
 
 #define VSS_IVOCPROC_CMD_ENABLE				0x000100C6
 #define VSS_IVOCPROC_CMD_DISABLE			0x000110E1
+#define VSS_ICOMMON_CMD_SET_PARAM_V2			0x0001133D
 #define VSS_IVOLUME_CMD_MUTE_V2				0x0001138B
+
+#define VOICE_MODULE_RX_VOL				0x00010EF5
+#define VOICE_PARAM_GAIN				0x00010E12
 
 #define VSS_IVOLUME_DIRECTION_TX	0
 #define VSS_IVOLUME_DIRECTION_RX	1
@@ -149,6 +153,19 @@ int q6cvp_set_tx_mute(struct q6voice_session *cvp, bool mute)
 }
 EXPORT_SYMBOL_GPL(q6cvp_set_tx_mute);
 
+struct vss_icommon_cmd_set_param_v2_rx_gain {
+	struct apr_hdr hdr;
+	u32 mem_handle;
+	u64 mem_address;
+	u32 mem_size;
+	u32 module_id;
+	u32 param_id;
+	u16 param_size;
+	u16 reserved;
+	u16 gain;
+	u16 gain_reserved;
+} __packed;
+
 int q6cvp_set_rx_mute(struct q6voice_session *cvp, bool mute)
 {
 	struct vss_ivolume_cmd_mute_v2_cmd cmd = {};
@@ -161,6 +178,26 @@ int q6cvp_set_rx_mute(struct q6voice_session *cvp, bool mute)
 	return q6voice_common_send(cvp, &cmd.hdr);
 }
 EXPORT_SYMBOL_GPL(q6cvp_set_rx_mute);
+
+int q6cvp_set_rx_gain(struct q6voice_session *cvp, u16 gain_q13)
+{
+	struct vss_icommon_cmd_set_param_v2_rx_gain cmd = {};
+
+	cmd.hdr.pkt_size = sizeof(cmd);
+	cmd.hdr.opcode = VSS_ICOMMON_CMD_SET_PARAM_V2;
+	cmd.mem_handle = 0;
+	cmd.mem_address = 0;
+	cmd.mem_size = sizeof(cmd.module_id) + sizeof(cmd.param_id) +
+		       sizeof(cmd.param_size) + sizeof(cmd.reserved) +
+		       sizeof(cmd.gain) + sizeof(cmd.gain_reserved);
+	cmd.module_id = VOICE_MODULE_RX_VOL;
+	cmd.param_id = VOICE_PARAM_GAIN;
+	cmd.param_size = sizeof(cmd.gain) + sizeof(cmd.gain_reserved);
+	cmd.gain = gain_q13;
+
+	return q6voice_common_send(cvp, &cmd.hdr);
+}
+EXPORT_SYMBOL_GPL(q6cvp_set_rx_gain);
 
 static int q6cvp_probe(struct apr_device *adev)
 {

@@ -11,5 +11,6 @@ struct q6voice_session *q6cvp_session_create(enum q6voice_path_type path,
 int q6cvp_enable(struct q6voice_session *cvp, bool enable);
 int q6cvp_set_tx_mute(struct q6voice_session *cvp, bool mute);
 int q6cvp_set_rx_mute(struct q6voice_session *cvp, bool mute);
+int q6cvp_set_rx_gain(struct q6voice_session *cvp, u16 gain_q13);
 
 #endif /*_Q6_CVP_H */

@@ -28,6 +28,7 @@ struct q6voice_path {
 	int tx_port, rx_port;
 	bool tx_mute;
 	bool rx_mute;
+	unsigned int rx_vol;
 	/* Serialize access to voice path session */
 	struct mutex lock;
 	struct q6voice_path_runtime *runtime;
@@ -36,6 +37,17 @@ struct q6voice_path {
 struct q6voice {
 	struct device *dev;
 	struct q6voice_path paths[Q6VOICE_PATH_COUNT];
+};
+
+/* Q13 linear gain (0x2000 = 0 dB) for -48 dB .. 0 dB in 1 dB steps */
+static const u16 q6voice_rx_gain_q13[Q6VOICE_RX_VOL_MAX + 1] = {
+	  33,   37,   41,   46,   52,   58,   65,   73,
+	  82,   92,  103,  116,  130,  146,  163,  183,
+	 206,  231,  259,  291,  326,  366,  411,  461,
+	 517,  580,  651,  730,  819,  919, 1031, 1157,
+	1298, 1457, 1635, 1834, 2058, 2309, 2591, 2907,
+	3261, 3659, 4106, 4607, 5169, 5799, 6507, 7301,
+	8192,
 };
 
 static int q6voice_path_start(struct q6voice_path *p)
@@ -94,6 +106,12 @@ static int q6voice_path_start(struct q6voice_path *p)
 		ret = q6cvp_set_rx_mute(cvp, true);
 		if (ret)
 			dev_err(dev, "failed to mute rx: %d\n", ret);
+	}
+
+	if (p->rx_vol < Q6VOICE_RX_VOL_MAX) {
+		ret = q6cvp_set_rx_gain(cvp, q6voice_rx_gain_q13[p->rx_vol]);
+		if (ret)
+			dev_err(dev, "failed to set rx gain: %d\n", ret);
 	}
 
 	return 0;
@@ -246,6 +264,7 @@ struct q6voice *q6voice_create(struct device *dev)
 
 		p->v = v;
 		p->type = path;
+		p->rx_vol = Q6VOICE_RX_VOL_MAX;
 		mutex_init(&p->lock);
 	}
 
@@ -306,6 +325,33 @@ void q6voice_set_rx_mute(struct q6voice *v, enum q6voice_path_type path,
 	mutex_unlock(&p->lock);
 }
 EXPORT_SYMBOL_GPL(q6voice_set_rx_mute);
+
+unsigned int q6voice_get_rx_vol(struct q6voice *v, enum q6voice_path_type path)
+{
+	return v->paths[path].rx_vol;
+}
+EXPORT_SYMBOL_GPL(q6voice_get_rx_vol);
+
+void q6voice_set_rx_vol(struct q6voice *v, enum q6voice_path_type path,
+			unsigned int vol)
+{
+	struct q6voice_path *p = &v->paths[path];
+	int ret;
+
+	if (vol > Q6VOICE_RX_VOL_MAX)
+		vol = Q6VOICE_RX_VOL_MAX;
+
+	mutex_lock(&p->lock);
+	p->rx_vol = vol;
+	if (p->runtime && p->runtime->running) {
+		ret = q6cvp_set_rx_gain(p->runtime->sessions[Q6VOICE_SERVICE_CVP],
+					q6voice_rx_gain_q13[vol]);
+		if (ret)
+			dev_err(v->dev, "failed to set rx gain: %d\n", ret);
+	}
+	mutex_unlock(&p->lock);
+}
+EXPORT_SYMBOL_GPL(q6voice_set_rx_vol);
 
 int q6voice_get_port(struct q6voice *v, enum q6voice_path_type path,
 		     bool capture)
