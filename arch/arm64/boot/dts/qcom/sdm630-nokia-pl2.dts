@@ -91,6 +91,7 @@
 		vdd-supply = <&fp_avdd_vreg>;
 		reset-gpios = <&tlmm 20 GPIO_ACTIVE_LOW>;
 		interrupt-gpios = <&tlmm 72 GPIO_ACTIVE_HIGH>;
+		wakeup-source;
 	};
 
 	front_cam_dvdd: front-cam-dvdd-regulator {
