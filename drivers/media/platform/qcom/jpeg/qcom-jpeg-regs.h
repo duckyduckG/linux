@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * Copyright (C) 2026 Aman <duckyduckg65@gmail.com>
+ *
+ * Register definitions for Qualcomm SDM660/SDM630 JPEG 1.0 hardware encoder.
+ */
+
+#ifndef _QCOM_JPEG_REGS_H_
+#define _QCOM_JPEG_REGS_H_
+
+/* Core registers (jpeg_hw base) */
+#define JPEG_HW_VERSION			0x0000
+#define JPEG_RESET_CMD			0x0008
+#define JPEG_CORE_CFG			0x000c
+#define JPEG_CMD			0x0010
+#define JPEG_IRQ_MASK			0x0018
+#define JPEG_IRQ_CLEAR			0x001c
+#define JPEG_IRQ_STATUS			0x0020
+
+#define JPEG_RESET_DEFAULT		0x00032093
+#define JPEG_CORE_CFG_DEFAULT		0x010a005b
+#define JPEG_CMD_START_OFFLINE		0x00000001
+#define JPEG_CMD_CLEAR_WRITE_QUEUES	0x00000700
+
+#define JPEG_IRQ_FRAMEDONE		BIT(0)
+#define JPEG_IRQ_FE_RD_DONE		BIT(4)
+#define JPEG_IRQ_BUS_ERROR		BIT(11)
+#define JPEG_IRQ_RESET_ACK		BIT(28)
+#define JPEG_IRQ_VIOLATION		BIT(29)
+#define JPEG_IRQ_MASK_ENABLE		0x3fffffff
+#define JPEG_IRQ_CLEAR_ALL		0xffffffff
+
+/* Fetch Engine (FE) registers */
+#define JPEG_FE_CFG			0x0024
+#define JPEG_FE_CFG_BASE		0x0a01a0f0
+#define JPEG_FE_CFG_PLN0_EN		BIT(16)
+#define JPEG_FE_CFG_PLN1_EN		BIT(17)
+#define JPEG_FE_CFG_2PLANE_MODE		(1U << 8)
+#define JPEG_FE_CFG_CBCR_ORDER_SHIFT	12
+
+#define JPEG_PLN0_RD_PNTR		0x0038
+#define JPEG_PLN0_RD_OFFSET		0x003c
+#define JPEG_PLN1_RD_PNTR		0x0044
+#define JPEG_PLN1_RD_OFFSET		0x0048
+#define JPEG_PLN2_RD_PNTR		0x0050
+#define JPEG_PLN2_RD_OFFSET		0x0054
+
+#define JPEG_FE_PLN0_BUFSIZE		0x0060
+#define JPEG_FE_PLN0_STRIDE		0x0064
+#define JPEG_FE_PLN1_BUFSIZE		0x0068
+#define JPEG_FE_PLN1_STRIDE		0x006c
+#define JPEG_FE_PLN2_BUFSIZE		0x0070
+#define JPEG_FE_H2V2_SUB0		0x0074
+#define JPEG_FE_H2V2_SUB1		0x0078
+#define JPEG_FE_H2V2_SUB2		0x007c
+#define JPEG_FE_H2V2_SUB3		0x0080
+#define JPEG_FE_PLN2_STRIDE		0x008c
+
+/* Write Engine (WE) registers */
+#define JPEG_WE_CFG			0x00c0
+#define JPEG_WE_CFG_DEFAULT		0x150110f0
+#define JPEG_WE_QOS			0x00c4
+#define JPEG_WE_QOS_DEFAULT		0x00000024
+
+#define JPEG_PLN0_WR_PNTR		0x00cc
+#define JPEG_PLN1_WR_PNTR		0x00d0
+#define JPEG_PLN2_WR_PNTR		0x00d4
+
+#define JPEG_WE_PLN0_BUFSIZE		0x00e8
+#define JPEG_WE_PLN0_STRIDE		0x00f4
+#define JPEG_WE_PLN1_STRIDE		0x0100
+#define JPEG_WE_PLN2_STRIDE		0x010c
+#define JPEG_WE_PLN0_HSTEP		0x0118
+#define JPEG_WE_PLN0_VSTEP		0x0124
+#define JPEG_WE_PLN0_OFFSET		0x0130
+
+/* Encoder registers */
+#define JPEG_ENCODE_CFG			0x013c
+#define JPEG_ENCODE_CFG_ENABLE		BIT(7)
+#define JPEG_ENCODE_CFG_H2V2		0x3
+#define JPEG_ENCODE_IMAGE_SIZE		0x0140
+#define JPEG_ENCODE_RESTART_INTERVAL	0x0144
+#define JPEG_ENCODE_RST_MARKER		0x0148
+#define JPEG_ENCODE_DC_PRED_CFG		0x014c
+#define JPEG_ENCODE_CFG_RSVD0		0x0150
+#define JPEG_ENCODE_CFG_RSVD1		0x0154
+#define JPEG_ENCODE_CFG_RSVD2		0x0158
+#define JPEG_ENCODE_CFG_RSVD3		0x015c
+
+/* Encoder state registers (cleared before each frame) */
+#define JPEG_ENCODE_STATE0		0x0160
+#define JPEG_ENCODE_STATE1		0x0164
+#define JPEG_ENCODE_STATE2		0x0168
+#define JPEG_ENCODE_STATE3		0x016c
+#define JPEG_ENCODE_STATE4		0x0170
+#define JPEG_ENCODE_STATE5		0x0174
+#define JPEG_ENCODE_STATE6		0x0178
+#define JPEG_ENCODE_STATE7		0x017c
+
+#define JPEG_ENCODE_OUTPUT_SIZE_STATUS	0x0180
+#define JPEG_ENCODE_OUTPUT_SIZE_MASK	0x1fffffff
+
+/* Scale / crop / DMI registers */
+#define JPEG_SCALE_CFG			0x026c
+#define JPEG_SCALE_DEFAULT_0		0x027c
+#define JPEG_SCALE_DEFAULT_1		0x0280
+#define JPEG_SCALE_DEFAULT_2		0x0284
+#define JPEG_SCALE_DEFAULT_3		0x028c
+#define JPEG_SCALE_DEFAULT_4		0x0290
+#define JPEG_SCALE_DEFAULT_5		0x0294
+#define JPEG_SCALE_UNITY		0x00200000
+
+#define JPEG_DMI_CFG			0x0298
+#define JPEG_DMI_CFG_QUANT_WRITE	0x00000011
+#define JPEG_DMI_ADDR			0x029c
+#define JPEG_DMI_DATA			0x02a0
+
+#define JPEG_ENCODE_MCU_ROWS		0x02e8
+
+/* MMU prefetch registers */
+#define JPEG_MMU_PF_CFG			0x030c
+#define JPEG_S0_MMU_PF_ADDR_MIN		0x0310
+#define JPEG_S0_MMU_PF_ADDR_MAX		0x0314
+#define JPEG_S0_MMU_PF_CFG		0x0318
+#define JPEG_S1_MMU_PF_ADDR_MIN		0x031c
+#define JPEG_S1_MMU_PF_ADDR_MAX		0x0320
+#define JPEG_S1_MMU_PF_CFG		0x0324
+#define JPEG_S2_MMU_PF_ADDR_MIN		0x0328
+#define JPEG_S2_MMU_PF_ADDR_MAX		0x032c
+#define JPEG_S2_MMU_PF_CFG		0x0330
+#define JPEG_S3_MMU_PF_ADDR_MIN		0x0334
+#define JPEG_S3_MMU_PF_ADDR_MAX		0x0338
+#define JPEG_S3_MMU_PF_CFG		0x033c
+
+/* VBIF registers (jpeg_vbif base) */
+#define JPEG_VBIF_CLKON			0x0004
+
+#endif /* _QCOM_JPEG_REGS_H_ */
