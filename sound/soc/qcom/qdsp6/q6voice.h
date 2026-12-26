@@ -23,6 +23,9 @@ int q6voice_stop(struct q6voice *v, enum q6voice_path_type path, bool capture);
 bool q6voice_get_tx_mute(struct q6voice *v, enum q6voice_path_type path);
 void q6voice_set_tx_mute(struct q6voice *v, enum q6voice_path_type path,
 			 bool mute);
+bool q6voice_get_rx_mute(struct q6voice *v, enum q6voice_path_type path);
+void q6voice_set_rx_mute(struct q6voice *v, enum q6voice_path_type path,
+			 bool mute);
 
 int q6voice_get_port(struct q6voice *v, enum q6voice_path_type path,
 		     bool capture);

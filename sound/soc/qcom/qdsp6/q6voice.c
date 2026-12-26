@@ -27,6 +27,7 @@ struct q6voice_path {
 	enum q6voice_path_type type;
 	int tx_port, rx_port;
 	bool tx_mute;
+	bool rx_mute;
 	/* Serialize access to voice path session */
 	struct mutex lock;
 	struct q6voice_path_runtime *runtime;
@@ -87,6 +88,12 @@ static int q6voice_path_start(struct q6voice_path *p)
 		ret = q6cvp_set_tx_mute(cvp, true);
 		if (ret)
 			dev_err(dev, "failed to mute tx: %d\n", ret);
+	}
+
+	if (p->rx_mute) {
+		ret = q6cvp_set_rx_mute(cvp, true);
+		if (ret)
+			dev_err(dev, "failed to mute rx: %d\n", ret);
 	}
 
 	return 0;
@@ -274,6 +281,31 @@ void q6voice_set_tx_mute(struct q6voice *v, enum q6voice_path_type path,
 	mutex_unlock(&p->lock);
 }
 EXPORT_SYMBOL_GPL(q6voice_set_tx_mute);
+
+bool q6voice_get_rx_mute(struct q6voice *v, enum q6voice_path_type path)
+{
+	return v->paths[path].rx_mute;
+}
+EXPORT_SYMBOL_GPL(q6voice_get_rx_mute);
+
+void q6voice_set_rx_mute(struct q6voice *v, enum q6voice_path_type path,
+			 bool mute)
+{
+	struct q6voice_path *p = &v->paths[path];
+	int ret;
+
+	mutex_lock(&p->lock);
+	p->rx_mute = mute;
+	if (p->runtime && p->runtime->running) {
+		ret = q6cvp_set_rx_mute(p->runtime->sessions[Q6VOICE_SERVICE_CVP],
+					mute);
+		if (ret)
+			dev_err(v->dev, "failed to %smute rx: %d\n",
+				mute ? "" : "un", ret);
+	}
+	mutex_unlock(&p->lock);
+}
+EXPORT_SYMBOL_GPL(q6voice_set_rx_mute);
 
 int q6voice_get_port(struct q6voice *v, enum q6voice_path_type path,
 		     bool capture)
