@@ -76,6 +76,23 @@
 		pinctrl-names = "default";
 	};
 
+	fp_avdd_vreg: fp-avdd-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "fp_avdd_vreg";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tlmm 21 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
+	fingerprint {
+		compatible = "elan,efsa614r";
+		firmware-name = "qcom/sdm630/nokia/pl2/elanfp64.mbn";
+		vdd-supply = <&fp_avdd_vreg>;
+		reset-gpios = <&tlmm 20 GPIO_ACTIVE_LOW>;
+		interrupt-gpios = <&tlmm 72 GPIO_ACTIVE_HIGH>;
+	};
+
 	front_cam_dvdd: front-cam-dvdd-regulator {
 		compatible = "regulator-fixed";
 		regulator-name = "front_cam_dvdd";
