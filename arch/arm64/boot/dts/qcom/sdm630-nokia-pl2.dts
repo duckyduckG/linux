@@ -573,7 +573,7 @@
 
 		vreg_l2b_2p95: l2 {
 			regulator-min-microvolt = <1800000>;
-			regulator-max-microvolt = <2950000>;
+			regulator-max-microvolt = <2952000>;
 			regulator-enable-ramp-delay = <250>;
 			regulator-allow-set-load;
 		};
@@ -597,15 +597,14 @@
 		};
 
 		/*
-		 * Downstream specifies a range of 1721-3600mV,
-		 * but the only assigned consumers are SDHCI2 VMMC
-		 * and Coresight QPDI that both request pinned 2.95V.
-		 * Tighten the range to 1.8-3.328 (closest to 3.3) to
-		 * make the mmc driver happy.
+		 * Downstream sdhc_2 requests pinned 2.95V on pm660l_l5
+		 * (vmmc) and 1.8-2.95V on pm660l_l2 (vqmmc). Align to
+		 * pm660_pldo660 8mV hardware steps (2944-2952mV) so MMC
+		 * does not negotiate 3.3V and exceed vqmmc's 2.95V cap.
 		 */
 		vreg_l5b_2p95: l5 {
-			regulator-min-microvolt = <1800000>;
-			regulator-max-microvolt = <3328000>;
+			regulator-min-microvolt = <2944000>;
+			regulator-max-microvolt = <2952000>;
 			regulator-enable-ramp-delay = <250>;
 			regulator-allow-set-load;
 			regulator-system-load = <800000>;
