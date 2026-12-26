@@ -2374,6 +2374,9 @@ int dwc3_core_probe(const struct dwc3_probe_data *data)
 
 	mutex_init(&dwc->mutex);
 
+	if (device_property_read_bool(dev, "wakeup-source"))
+		device_init_wakeup(dev, true);
+
 	pm_runtime_get_noresume(dev);
 	pm_runtime_set_active(dev);
 	pm_runtime_use_autosuspend(dev);
@@ -2488,6 +2491,7 @@ void dwc3_core_remove(struct dwc3 *dwc)
 	pm_runtime_disable(dwc->dev);
 	pm_runtime_dont_use_autosuspend(dwc->dev);
 	pm_runtime_put_noidle(dwc->dev);
+	device_init_wakeup(dwc->dev, false);
 	/*
 	 * HACK: Clear the driver data, which is currently accessed by parent
 	 * glue drivers, before allowing the parent to suspend.
