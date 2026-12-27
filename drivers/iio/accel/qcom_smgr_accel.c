@@ -7,6 +7,7 @@
 
 #include <linux/mod_devicetable.h>
 #include <linux/platform_device.h>
+#include <linux/pm.h>
 #include <linux/iio/buffer.h>
 #include <linux/iio/common/qcom_smgr.h>
 #include <linux/iio/iio.h>
@@ -123,11 +124,39 @@ static const struct platform_device_id qcom_smgr_accel_ids[] = {
 };
 MODULE_DEVICE_TABLE(platform, qcom_smgr_accel_ids);
 
+/*
+ * Buffered samples arrive over GLINK even when the IIO reader is frozen.
+ * Leave the buffer configured and pause only the remote subscription.
+ */
+static int qcom_smgr_accel_suspend(struct device *dev)
+{
+	struct qcom_smgr_sensor *sensor = dev_get_drvdata(dev);
+
+	if (!iio_buffer_enabled(sensor->iio_dev))
+		return 0;
+
+	return qcom_smgr_buffer_ops.postdisable(sensor->iio_dev);
+}
+
+static int qcom_smgr_accel_resume(struct device *dev)
+{
+	struct qcom_smgr_sensor *sensor = dev_get_drvdata(dev);
+
+	if (!iio_buffer_enabled(sensor->iio_dev))
+		return 0;
+
+	return qcom_smgr_buffer_ops.postenable(sensor->iio_dev);
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(qcom_smgr_accel_pm_ops,
+				qcom_smgr_accel_suspend, qcom_smgr_accel_resume);
+
 static struct platform_driver qcom_smgr_accel_driver = {
 	.probe = qcom_smgr_accel_probe,
 	.remove = qcom_smgr_accel_remove,
 	.driver	= {
 		.name = "qcom_smgr_accel",
+		.pm = pm_sleep_ptr(&qcom_smgr_accel_pm_ops),
 	},
 	.id_table = qcom_smgr_accel_ids,
 };
