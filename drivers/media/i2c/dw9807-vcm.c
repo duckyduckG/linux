@@ -390,15 +390,13 @@ static const struct of_device_id dw9807_of_table[] = {
 };
 MODULE_DEVICE_TABLE(of, dw9807_of_table);
 
-static const struct dev_pm_ops dw9807_pm_ops = {
-	SET_SYSTEM_SLEEP_PM_OPS(dw9807_vcm_suspend, dw9807_vcm_resume)
-	SET_RUNTIME_PM_OPS(dw9807_vcm_suspend, dw9807_vcm_resume, NULL)
-};
+static DEFINE_RUNTIME_DEV_PM_OPS(dw9807_pm_ops, dw9807_vcm_suspend,
+				 dw9807_vcm_resume, NULL);
 
 static struct i2c_driver dw9807_i2c_driver = {
 	.driver = {
 		.name = "dw9807",
-		.pm = &dw9807_pm_ops,
+		.pm = pm_ptr(&dw9807_pm_ops),
 		.of_match_table = dw9807_of_table,
 	},
 	.probe = dw9807_probe,
