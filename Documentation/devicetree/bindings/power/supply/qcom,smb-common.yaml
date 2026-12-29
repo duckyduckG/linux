@@ -1,0 +1,505 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/qcom,smb-common.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Qualcomm PMIC SMB Gen2 / Gen5 Switch-Mode Battery Charger
+
+maintainers:
+  - Aman <duckyduckg65@gmail.com>
+
+description: |
+  Unified mainline binding for Qualcomm SPMI PMIC Switch-Mode Battery Chargers
+  across Gen2 (SMB2: PMI8998, PM660) and Gen5 (SMB5: PM8150B, PM7250B, PM6150,
+  PMI632). Hardware generation register maps, scaling, and silicon workarounds
+  are selected by compatible string, while board-specific electrical ceilings
+  and step-charging / JEITA tables are supplied via Devicetree properties.
+
+properties:
+  compatible:
+    enum:
+      - qcom,pmi8998-smb2
+      - qcom,pm660-smb2
+      - qcom,pm8150b-smb5
+      - qcom,pm7250b-smb5
+      - qcom,pm6150-smb5
+      - qcom,pmi632-smb5
+
+  reg:
+    maxItems: 1
+    description: Base SPMI address of the CHGR peripheral (typically 0x1000).
+
+  interrupts:
+    minItems: 1
+    maxItems: 36
+
+  interrupt-names:
+    minItems: 1
+    maxItems: 36
+    items:
+      enum:
+        - usb-plugin
+        - usbin-plugin
+        - dcin-plugin
+        - usbin-icl-change
+        - usbin-source-change
+        - usbin-src-change
+        - usbin-ov
+        - usbin-uv
+        - usbin-collapse
+        - bat-ov
+        - bat-temp
+        - bat-terminal-missing
+        - bat-therm-or-id-missing
+        - bat-ocp
+        - vph-ov
+        - chg-error
+        - chgr-error
+        - chg-state-change
+        - chg-term
+        - temp-change
+        - temperature-change
+        - wdog-bark
+        - wdog-snarl
+        - otg-fail
+        - otg-oc-dis-sw-sts
+        - otg-oc-disable-sw
+        - otg-oc-hiccup
+        - otg-overcurrent
+        - aicl-fail
+        - aicl-done
+        - high-duty-cycle
+        - input-current-limiting
+        - switcher-power-ok
+        - flash-ilim2
+        - ilim2-s2
+        - flash-state-change
+
+  io-channels:
+    minItems: 1
+    maxItems: 6
+
+  io-channel-names:
+    minItems: 1
+    maxItems: 6
+    items:
+      enum:
+        - usbin_i
+        - usbin_v
+        - die_temp
+        - conn_temp
+        - skin_temp
+        - sbux
+
+  monitored-battery:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Phandle to a simple-battery node describing cell limits.
+
+  power-supplies:
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    description:
+      Phandle(s) to upstream power supplies (such as a TCPM Type-C port or
+      fuel gauge) for PD negotiation and battery telemetry coupling.
+
+  qcom,fcc-max-ua:
+    description: Board-verified maximum fast charge current in microamps.
+    minimum: 0
+    maximum: 8000000
+
+  qcom,fv-max-uv:
+    description: Board-verified maximum float voltage in microvolts.
+    minimum: 3487500
+    maximum: 4920000
+
+  qcom,usb-icl-ua:
+    description: Board-verified maximum USB input current limit in microamps.
+    minimum: 0
+    maximum: 5000000
+
+  qcom,precharge-ua:
+    description: Pre-charge current setting in microamps (Gen2).
+    minimum: 25000
+    maximum: 1575000
+
+  qcom,otg-cl-ua:
+    description: USB OTG 5V boost over-current limit in microamps.
+    minimum: 250000
+    maximum: 3000000
+
+  qcom,otg-deglitch-time-ms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: OTG over-current recovery deglitch delay in milliseconds.
+
+  qcom,otg-vbus-linger-ms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description:
+      Delay in milliseconds after lingering VBUS discharges to vSafe0V
+      before enabling the OTG boost. Defaults to 20 ms.
+
+  qcom,otg-vsafe5v-timeout-ms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description:
+      Maximum time in milliseconds to wait for VBUS to reach vSafe5V
+      (4.75 V) after enabling the OTG boost. Zero disables the wait.
+
+  qcom,disable-otg-oc-hiccup:
+    type: boolean
+    description:
+      Do not run software OTG over-current hiccup recovery. The OTG
+      over-current interrupt only reports whether the boost was disabled
+      by hardware.
+
+  qcom,wd-bark-time-secs:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Charger watchdog bark timeout in seconds (0 disables).
+
+  qcom,wd-snarl-time-config:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description:
+      Watchdog snarl timeout configuration field (0=62.5ms through 7=8s).
+    minimum: 0
+    maximum: 7
+
+  qcom,disable-stat-sw-override:
+    type: boolean
+    description: Disable software override of the STAT pin on Gen2 chargers.
+
+  qcom,float-option:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Float charger handling policy (1=DCP, 2=SDP, 3=disable charging, 4=suspend input).
+    minimum: 1
+    maximum: 4
+
+  qcom,chg-inhibit-threshold-mv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Charge inhibit threshold in millivolts (50, 100, 200, or 300).
+    enum: [50, 100, 200, 300]
+
+  qcom,auto-recharge-vbat-mv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: VBAT-based automatic recharge threshold in millivolts (Gen5).
+
+  qcom,chg-term-src:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Charge termination current source (0=unspecified, 1=ADC, 2=analog).
+    enum: [0, 1, 2]
+
+  qcom,chg-term-current-ma:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Upper charge termination current threshold in milliamps (Gen5 ADC).
+
+  qcom,chg-term-base-current-ma:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Lower/base charge termination current threshold in milliamps (Gen5 ADC).
+
+  qcom,hvdcp2-max-icl-ua:
+    description: Maximum USB input current limit in microamps for HVDCP2/QC2.0 adapters.
+    minimum: 0
+    maximum: 5000000
+
+  qcom,hvdcp3-max-icl-ua:
+    description: Maximum USB input current limit in microamps for HVDCP3/QC3.0 adapters.
+    minimum: 0
+    maximum: 5000000
+
+  qcom,qc4-max-icl-ua:
+    description: Maximum USB input current limit in microamps for QC4 adapters.
+    minimum: 0
+    maximum: 5000000
+
+  qcom,hvdcp3-standalone-config:
+    type: boolean
+    description: Keep HVDCP3 in standalone (single-charger) configuration.
+
+  qcom,hw-die-temp-mitigation:
+    type: boolean
+    description: Enable hardware die-temperature thermal regulation.
+
+  qcom,hw-skin-temp-mitigation:
+    type: boolean
+    description: Enable hardware skin-temperature ADC thermal regulation.
+
+  qcom,hw-connector-mitigation:
+    type: boolean
+    description: Enable hardware connector-temperature ADC thermal regulation (Gen5).
+
+  qcom,en-skin-therm-mitigation:
+    type: boolean
+    description: Enable skin-temperature thermal status reporting (Gen5).
+
+  qcom,charger-temp-max:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Maximum charger die temperature threshold in deciDegC.
+
+  qcom,min-freq-khz:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Minimum buck/boost switching frequency in kHz.
+    minimum: 600
+    maximum: 2000
+
+  qcom,max-freq-khz:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Maximum buck/boost switching frequency in kHz.
+    minimum: 600
+    maximum: 2000
+
+  qcom,boost-threshold-ua:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Boost current threshold in microamps for switching frequency scaling.
+
+  qcom,boost-threshold-inclusive:
+    type: boolean
+    description:
+      Select qcom,freq-below-otg-threshold when the OTG current limit is
+      less than or equal to qcom,boost-threshold-ua. Without this property
+      equality selects qcom,freq-above-otg-threshold.
+
+  qcom,fcc-stepping-enable:
+    type: boolean
+    description: Enable smooth software FCC ramp-up stepping.
+
+  qcom,fcc-step-size-ua:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Step size in microamps when FCC stepping is enabled.
+
+  qcom,fcc-step-delay-ms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Delay in milliseconds between FCC ramp steps.
+
+  qcom,disable-fcc-restriction:
+    type: boolean
+    description: Disable main charger FCC restriction ceiling.
+
+  qcom,disable-sw-thermal-regulation:
+    type: boolean
+    description: Disable PM6150 software thermal regulation workaround.
+
+  qcom,disable-suspend-on-collapse:
+    type: boolean
+    description: Prevent AICL from suspending USBIN on input collapse.
+
+  qcom,batteryless-platform:
+    type: boolean
+    description: Platform operates without a battery (suspends USBIN charging).
+
+  qcom,suspend-input-on-debug-batt:
+    type: boolean
+    description: Suspend USBIN and DCIN input paths when a debug battery is detected.
+
+  qcom,fake-chg-status-on-debug-batt:
+    type: boolean
+    description: Report UNKNOWN charging status when a debug battery is detected.
+
+  qcom,hvdcp-disable:
+    type: boolean
+    description: Disable legacy HVDCP/QC high-voltage D+/D- negotiation.
+
+  qcom,auto-recharge-soc:
+    description: >
+      Enable SOC-based automatic recharge instead of VBAT-based (boolean on
+      Gen2; optional percentage 0-100 on Gen5).
+    oneOf:
+      - type: boolean
+      - $ref: /schemas/types.yaml#/definitions/uint32
+        minimum: 0
+        maximum: 100
+
+  qcom,step-charging-enable:
+    type: boolean
+    description: Enable software step-charging FCC curve.
+
+  qcom,taper-fcc:
+    type: boolean
+    description: Taper step-charging FCC downward in 50 mA steps instead of dropping immediately.
+
+  qcom,soc-based-step-chg:
+    type: boolean
+    description: Evaluate step-charging ranges against battery SOC (%) instead of VBAT.
+
+  qcom,ocv-based-step-chg:
+    type: boolean
+    description: Evaluate step-charging ranges against battery OCV (uV) instead of VBAT.
+
+  qcom,vbat-avg-based-step-chg:
+    type: boolean
+    description: Evaluate step-charging ranges against averaged VBAT with zero hysteresis.
+
+  qcom,sw-jeita-enable:
+    type: boolean
+    description: Enable software JEITA FCC/FV mitigation.
+
+  qcom,jeita-arb-enable:
+    type: boolean
+    description: Suspend USB input path if VBAT exceeds the active JEITA float voltage.
+
+  qcom,step-jeita-hysteresis:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description:
+      Rising and falling hysteresis in deciDegC for SW JEITA FCC ranges.
+      SW JEITA FV ranges keep the 10 deciDegC default.
+
+  qcom,jeita-fcc-scaling:
+    type: boolean
+    description: Enable continuous linear JEITA FCC scaling across a temperature band.
+
+  qcom,jeita-fcc-scaling-temp-threshold:
+    $ref: /schemas/types.yaml#/definitions/int32-array
+    minItems: 2
+    maxItems: 2
+    description: Lower and upper temperature bounds in deciDegC for linear JEITA FCC scaling.
+
+  qcom,jeita-scaling-min-fcc-ua:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Minimum FCC in microamps at the upper JEITA FCC scaling temperature bound.
+
+  qcom,step-chg-ranges:
+    $ref: /schemas/types.yaml#/definitions/uint32-matrix
+    description:
+      Triplets of <low_uv high_uv fcc_ua> defining voltage-based step-charging
+      ranges.
+    items:
+      items:
+        - description: Lower battery voltage threshold in microvolts
+        - description: Upper battery voltage threshold in microvolts
+        - description: Fast charge current cap in microamps
+
+  qcom,jeita-fcc-ranges:
+    $ref: /schemas/types.yaml#/definitions/int32-matrix
+    description:
+      Triplets of <low_decidegc high_decidegc fcc_ua> defining SW JEITA FCC caps.
+
+  qcom,jeita-fv-ranges:
+    $ref: /schemas/types.yaml#/definitions/int32-matrix
+    description:
+      Triplets of <low_decidegc high_decidegc fv_uv> defining SW JEITA FV caps.
+
+  qcom,thermal-mitigation:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    description:
+      Array of fast-charge current limits in microamps indexed by thermal level.
+
+  qcom,flash-derating-soc:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    minimum: 0
+    maximum: 100
+    description:
+      Gen5 SCHGM battery SOC percentage below which flash current is derated.
+
+  qcom,flash-disable-soc:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    minimum: 0
+    maximum: 100
+    description:
+      Gen5 SCHGM battery SOC percentage below which flash is disabled.
+
+  qcom,headroom-mode:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [0, 1]
+    description:
+      Gen5 SCHGM flash/torch headroom policy (0 = fixed 5V boost, 1 = adaptive).
+
+  qcom,dc-icl-ua:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Maximum DCIN input current limit in microamps.
+
+  qcom,adc-based-aicl:
+    type: boolean
+    description: Enable ADC-based AICL mode on SMB Gen5.
+
+  qcom,hvdcp-autonomous-enable:
+    type: boolean
+    description: Enable autonomous HW INOV HVDCP negotiation on SMB Gen5.
+
+  qcom,jeita-hard-thresholds:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen5 HW JEITA hard cold/hot ADC thresholds.
+
+  qcom,jeita-soft-thresholds:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen5 HW JEITA soft cool/warm ADC thresholds.
+
+  qcom,jeita-soft-hys-thresholds:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen5 HW JEITA soft hysteresis cool/warm ADC thresholds.
+
+  qcom,jeita-soft-fcc-ua:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen5 HW JEITA soft cool/warm FCC limits in microamps.
+
+  qcom,jeita-soft-fv-uv:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen5 HW JEITA soft cool/warm FV limits in microvolts.
+
+  qcom,aicl-rerun-time-s:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [0, 3, 12, 45, 180]
+    default: 12
+    description: Hardware AICL rerun interval in seconds (0 disables HW rerun).
+
+  qcom,freq-above-otg-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Switching frequency in kHz when OTG current is above boost threshold.
+
+  qcom,freq-below-otg-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Switching frequency in kHz when OTG current is below boost threshold.
+
+  vbus:
+    type: object
+    $ref: /schemas/regulator/regulator.yaml#
+    description: USB OTG 5V VBUS boost regulator child node.
+    unevaluatedProperties: false
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    spmi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        charger@1000 {
+            compatible = "qcom,pm660-smb2";
+            reg = <0x1000>;
+            interrupts = <0x0 0x13 0x4 IRQ_TYPE_EDGE_BOTH>,
+                         <0x0 0x13 0x6 IRQ_TYPE_EDGE_RISING>,
+                         <0x0 0x10 0x1 IRQ_TYPE_EDGE_RISING>,
+                         <0x0 0x11 0x0 IRQ_TYPE_EDGE_RISING>,
+                         <0x0 0x11 0x2 IRQ_TYPE_EDGE_RISING>;
+            interrupt-names = "usb-plugin",
+                              "usbin-icl-change",
+                              "chg-state-change",
+                              "otg-fail",
+                              "otg-oc-hiccup";
+            qcom,fcc-max-ua = <3000000>;
+            qcom,fv-max-uv = <4400000>;
+            qcom,usb-icl-ua = <3000000>;
+            qcom,sw-jeita-enable;
+
+            vbus {
+                regulator-name = "pm660-vbus";
+                regulator-min-microvolt = <5000000>;
+                regulator-max-microvolt = <5000000>;
+                regulator-max-microamp = <500000>;
+            };
+        };
+    };
