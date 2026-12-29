@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (C) 2026 Aman <duckyduckg65@gmail.com>
+ *
+ * Nokia 6.1 (PL2) variant with Renesas/Raydium R69338 1080p video mode DSI
+ * panel and Goodix GT1152 incell touchscreen.
+ */
+
+#include "sdm630-nokia-pl2.dts"
+
+/ {
+	model = "HMD Global Nokia 6.1 (R69338)";
+};
+
+&blsp_i2c4 {
+	/delete-node/ touchscreen@38;
+
+	touchscreen@5d {
+		compatible = "goodix,gt1x";
+		reg = <0x5d>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 IRQ_TYPE_NONE>;
+		irq-gpios = <&tlmm 67 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&tlmm 66 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&ts_int_active &ts_rst>;
+		pinctrl-names = "default";
+		AVDD28-supply = <&vreg_l6b_3p3>;
+		VDDIO-supply = <&vreg_l11a_1p8>;
+		panel = <&panel>;
+		wakeup-source;
+		touchscreen-size-x = <1080>;
+		touchscreen-size-y = <1920>;
+	};
+};
+
+&panel {
+	compatible = "renesas,r69338";
+};
