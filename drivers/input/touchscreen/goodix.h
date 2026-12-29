@@ -2,11 +2,13 @@
 #ifndef __GOODIX_H__
 #define __GOODIX_H__
 
+#include <drm/drm_panel.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/input.h>
 #include <linux/input/mt.h>
 #include <linux/input/touchscreen.h>
+#include <linux/mutex.h>
 #include <linux/regulator/consumer.h>
 
 /* Register defines */
@@ -29,6 +31,7 @@
 
 #define GOODIX_REG_COMMAND			0x8040
 #define GOODIX_CMD_SCREEN_OFF			0x05
+#define GOODIX_CMD_GESTURE_WAKEUP		0x08
 
 #define GOODIX_REG_SW_WDT			0x8041
 
@@ -50,7 +53,9 @@
 #define GOODIX_GT1X_REG_CONFIG_DATA		0x8050
 #define GOODIX_GT9X_REG_CONFIG_DATA		0x8047
 #define GOODIX_REG_ID				0x8140
+#define GOODIX_REG_WAKEUP_GESTURE		0x814C
 #define GOODIX_READ_COOR_ADDR			0x814E
+#define GOODIX_GESTURE_DOUBLE_TAP		0xCC
 #define GOODIX_REG_BAK_REF			0x99D0
 
 #define GOODIX_ID_MAX_LEN			4
@@ -94,6 +99,11 @@ struct goodix_ts_data {
 	bool reset_controller_at_probe;
 	bool load_cfg_from_disk;
 	bool is_gt1x;
+	bool suspended;
+	bool gesture_active;
+	bool initial_panel_synced;
+	struct mutex pm_mutex;
+	struct drm_panel_follower panel_follower;
 	int pen_input_registered;
 	struct completion firmware_loading_complete;
 	unsigned long irq_flags;

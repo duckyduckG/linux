@@ -21,9 +21,16 @@
 #include <linux/platform_data/x86/soc.h>
 #include <linux/slab.h>
 #include <linux/acpi.h>
+#include <linux/cleanup.h>
 #include <linux/of.h>
+#include <linux/pm_wakeup.h>
 #include <linux/unaligned.h>
 #include "goodix.h"
+
+static bool ignore_panel_follower;
+module_param(ignore_panel_follower, bool, 0444);
+MODULE_PARM_DESC(ignore_panel_follower,
+		 "Skip drm_panel_follower registration (for pre-boot simpledrm consoles)");
 
 #define GOODIX_GPIO_INT_NAME		"irq"
 #define GOODIX_GPIO_RST_NAME		"reset"
@@ -466,6 +473,53 @@ static void goodix_ts_report_key(struct goodix_ts_data *ts, u8 *data)
 	}
 }
 
+static int goodix_gt1x_send_cmd(struct goodix_ts_data *ts, u8 cmd, u8 data)
+{
+	u8 tail[2] = { data, (u8)(0 - cmd - data) };
+	int error;
+
+	error = goodix_i2c_write(ts->client, GOODIX_REG_COMMAND + 1,
+				 tail, sizeof(tail));
+	if (error)
+		return error;
+
+	error = goodix_i2c_write_u8(ts->client, GOODIX_REG_COMMAND, cmd);
+	if (error)
+		return error;
+
+	msleep(50);
+	return 0;
+}
+
+static void goodix_handle_gesture(struct goodix_ts_data *ts)
+{
+	u8 gesture = 0;
+	int error;
+
+	error = goodix_i2c_read(ts->client, GOODIX_REG_WAKEUP_GESTURE,
+				&gesture, 1);
+	if (error) {
+		if (error == -EIO || error == -ENXIO)
+			msleep(50);
+		return;
+	}
+
+	if (!gesture)
+		return;
+
+	goodix_i2c_write_u8(ts->client, GOODIX_REG_WAKEUP_GESTURE, 0);
+
+	if (gesture == GOODIX_GESTURE_DOUBLE_TAP) {
+		pm_wakeup_event(&ts->client->dev, 0);
+		input_report_key(ts->input_dev, KEY_WAKEUP, 1);
+		input_sync(ts->input_dev);
+		input_report_key(ts->input_dev, KEY_WAKEUP, 0);
+		input_sync(ts->input_dev);
+	} else {
+		goodix_gt1x_send_cmd(ts, GOODIX_CMD_GESTURE_WAKEUP, 0);
+	}
+}
+
 /**
  * goodix_process_events - Process incoming events
  *
@@ -528,6 +582,11 @@ static irqreturn_t goodix_ts_irq_handler(int irq, void *dev_id)
 {
 	struct goodix_ts_data *ts = dev_id;
 	int error;
+
+	if (ts->gesture_active) {
+		goodix_handle_gesture(ts);
+		return IRQ_HANDLED;
+	}
 
 	error = goodix_process_events(ts);
 	if (error == -EIO || error == -ENXIO) {
@@ -1360,23 +1419,29 @@ retry_read_config:
 		input_set_poll_interval(ts->input_dev, GOODIX_POLL_INTERVAL_MS);
 	}
 
-	error = input_register_device(ts->input_dev);
-	if (error) {
-		dev_err(&ts->client->dev,
-			"Failed to register input device: %d", error);
-		return error;
+	if (ts->is_gt1x &&
+	    device_property_read_bool(&ts->client->dev, "wakeup-source")) {
+		input_set_capability(ts->input_dev, EV_KEY, KEY_WAKEUP);
+		device_init_wakeup(&ts->client->dev, true);
 	}
 
 	/*
-	 * Create the input_pen device before goodix_request_irq() calls
-	 * devm_request_threaded_irq() so that the devm framework frees
-	 * it after disabling the irq.
+	 * Create the input_pen device before input_register_device() and
+	 * goodix_request_irq() so polling or early IRQs never see a NULL
+	 * input_pen and devm frees it after disabling the irq.
 	 * Unfortunately there is no way to detect if the touchscreen has pen
 	 * support, so registering the dev is delayed till the first pen event.
 	 */
 	error = goodix_create_pen_input(ts);
 	if (error)
 		return error;
+
+	error = input_register_device(ts->input_dev);
+	if (error) {
+		dev_err(&ts->client->dev,
+			"Failed to register input device: %d", error);
+		return error;
+	}
 
 	ts->irq_flags = goodix_irq_flags[ts->int_trigger_type] | IRQF_ONESHOT;
 	error = goodix_request_irq(ts);
@@ -1433,6 +1498,60 @@ static void goodix_disable_regulators(void *arg)
 	regulator_disable(ts->avdd28);
 }
 
+static int goodix_suspend(struct device *dev);
+static int goodix_resume(struct device *dev);
+
+static int goodix_panel_prepared(struct drm_panel_follower *follower)
+{
+	struct goodix_ts_data *ts =
+		container_of(follower, struct goodix_ts_data, panel_follower);
+	int error;
+
+	if (ts->suspended)
+		return goodix_resume(&ts->client->dev);
+
+	/*
+	 * Shared-reset incell panels (e.g. PL2 R69338/GT1152) can reset the
+	 * touch controller when MDSS first prepares the panel after probe.
+	 * Re-sync once on the first panel_prepared event.
+	 */
+	if (ts->is_gt1x && !ts->initial_panel_synced) {
+		guard(mutex)(&ts->pm_mutex);
+
+		if (ts->load_cfg_from_disk)
+			wait_for_completion(&ts->firmware_loading_complete);
+
+		goodix_free_irq(ts);
+		ts->suspended = true;
+		ts->initial_panel_synced = true;
+	} else {
+		return 0;
+	}
+
+	error = goodix_resume(&ts->client->dev);
+	if (error) {
+		guard(mutex)(&ts->pm_mutex);
+		ts->suspended = false;
+		goodix_request_irq(ts);
+	}
+
+	return error;
+}
+
+static int goodix_panel_unpreparing(struct drm_panel_follower *follower)
+{
+	struct goodix_ts_data *ts =
+		container_of(follower, struct goodix_ts_data, panel_follower);
+
+	ts->initial_panel_synced = true;
+	return goodix_suspend(&ts->client->dev);
+}
+
+static const struct drm_panel_follower_funcs goodix_panel_follower_funcs = {
+	.panel_prepared = goodix_panel_prepared,
+	.panel_unpreparing = goodix_panel_unpreparing,
+};
+
 static int goodix_ts_probe(struct i2c_client *client)
 {
 	struct goodix_ts_data *ts;
@@ -1452,6 +1571,7 @@ static int goodix_ts_probe(struct i2c_client *client)
 
 	ts->client = client;
 	i2c_set_clientdata(client, ts);
+	mutex_init(&ts->pm_mutex);
 	init_completion(&ts->firmware_loading_complete);
 	ts->contact_size = GOODIX_CONTACT_SIZE;
 	ts->is_gt1x = of_device_is_compatible(client->dev.of_node,
@@ -1535,12 +1655,22 @@ reset:
 				error);
 			return error;
 		}
-
-		return 0;
 	} else {
 		error = goodix_configure_dev(ts);
 		if (error)
 			return error;
+	}
+
+	if (!ignore_panel_follower && drm_is_panel_follower(&client->dev)) {
+		ts->panel_follower.funcs = &goodix_panel_follower_funcs;
+		error = devm_drm_panel_add_follower(&client->dev,
+						    &ts->panel_follower);
+		if (error) {
+			if (ts->load_cfg_from_disk)
+				wait_for_completion(&ts->firmware_loading_complete);
+			return dev_err_probe(&client->dev, error,
+					     "Failed to register panel follower\n");
+		}
 	}
 
 	return 0;
@@ -1560,12 +1690,30 @@ static int goodix_suspend(struct device *dev)
 	struct goodix_ts_data *ts = i2c_get_clientdata(client);
 	int error;
 
+	guard(mutex)(&ts->pm_mutex);
+
+	if (ts->suspended)
+		return 0;
+
 	if (ts->load_cfg_from_disk)
 		wait_for_completion(&ts->firmware_loading_complete);
+
+	if (ts->is_gt1x && device_may_wakeup(dev) && ts->client->irq) {
+		if (!goodix_gt1x_send_cmd(ts, GOODIX_CMD_GESTURE_WAKEUP, 0)) {
+			error = enable_irq_wake(ts->client->irq);
+			if (error)
+				dev_warn(dev, "Failed to enable irq wake: %d\n",
+					 error);
+			ts->gesture_active = true;
+			ts->suspended = true;
+			return 0;
+		}
+	}
 
 	/* We need gpio pins to suspend/resume */
 	if (ts->irq_pin_access_method == IRQ_PIN_ACCESS_NONE) {
 		goodix_disable_irq(ts);
+		ts->suspended = true;
 		return 0;
 	}
 
@@ -1588,8 +1736,10 @@ static int goodix_suspend(struct device *dev)
 				    GOODIX_CMD_SCREEN_OFF);
 	if (error) {
 		goodix_irq_direction_input(ts);
-		if (ts->is_gt1x)
+		if (ts->is_gt1x) {
+			ts->suspended = true;
 			return 0;
+		}
 		goodix_request_irq(ts);
 		return -EAGAIN;
 	}
@@ -1600,6 +1750,7 @@ static int goodix_suspend(struct device *dev)
 	 * sooner, delay 58ms here.
 	 */
 	msleep(58);
+	ts->suspended = true;
 	return 0;
 }
 
@@ -1610,8 +1761,27 @@ static int goodix_resume(struct device *dev)
 	u8 config_ver;
 	int error;
 
+	guard(mutex)(&ts->pm_mutex);
+
+	if (!ts->suspended)
+		return 0;
+
+	if (ts->load_cfg_from_disk)
+		wait_for_completion(&ts->firmware_loading_complete);
+
+	if (ts->gesture_active) {
+		ts->gesture_active = false;
+		disable_irq_wake(ts->client->irq);
+		if (ts->irq_pin_access_method == IRQ_PIN_ACCESS_NONE) {
+			ts->suspended = false;
+			return 0;
+		}
+		goodix_free_irq(ts);
+	}
+
 	if (ts->irq_pin_access_method == IRQ_PIN_ACCESS_NONE) {
 		goodix_enable_irq(ts);
+		ts->suspended = false;
 		return 0;
 	}
 
@@ -1649,6 +1819,7 @@ static int goodix_resume(struct device *dev)
 	if (error)
 		return error;
 
+	ts->suspended = false;
 	return 0;
 }
 
