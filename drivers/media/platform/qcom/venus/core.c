@@ -509,6 +509,8 @@ static int venus_probe(struct platform_device *pdev)
 
 	platform_set_drvdata(pdev, core);
 
+	pm_runtime_set_autosuspend_delay(dev, 2000);
+	pm_runtime_use_autosuspend(dev);
 	pm_runtime_enable(dev);
 
 	ret = pm_runtime_get_sync(dev);
@@ -579,6 +581,7 @@ err_firmware_deinit:
 	venus_firmware_deinit(core);
 err_runtime_disable:
 	pm_runtime_put_noidle(dev);
+	pm_runtime_dont_use_autosuspend(dev);
 	pm_runtime_disable(dev);
 	pm_runtime_set_suspended(dev);
 	v4l2_device_unregister(&core->v4l2_dev);
@@ -614,6 +617,7 @@ static void venus_remove(struct platform_device *pdev)
 	venus_remove_dynamic_nodes(core);
 
 	pm_runtime_put_sync(dev);
+	pm_runtime_dont_use_autosuspend(dev);
 	pm_runtime_disable(dev);
 
 	if (pm_ops->core_put)
@@ -644,7 +648,25 @@ static __maybe_unused int venus_runtime_suspend(struct device *dev)
 {
 	struct venus_core *core = dev_get_drvdata(dev);
 	const struct venus_pm_ops *pm_ops = core->pm_ops;
+	bool busy;
 	int ret;
+
+	/*
+	 * Do not power-collapse the Venus core while any encoder/decoder
+	 * session is still registered in core->instances; on Venus 3xx/4xx
+	 * (e.g. SDM630/SDM660), attempting HFI suspend during an active or
+	 * draining session times out (-ETIMEDOUT) and forces SSR recovery.
+	 */
+	if (!mutex_trylock(&core->lock)) {
+		pm_runtime_mark_last_busy(dev);
+		return -EBUSY;
+	}
+	busy = !list_empty(&core->instances);
+	mutex_unlock(&core->lock);
+	if (busy) {
+		pm_runtime_mark_last_busy(dev);
+		return -EBUSY;
+	}
 
 	ret = hfi_core_suspend(core);
 	if (ret) {
