@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/panel/nokia,pl2-panel.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Nokia 6.1 (PL2) MIPI-DSI panel (FocalTech FT8716U / Renesas R69338)
+
+maintainers:
+  - Aman <duckyduckg65@gmail.com>
+
+description:
+  5.5" 1080x1920 video mode MIPI-DSI LCD panel shipped on Nokia 6.1 (PL2)
+  smartphones in two hardware variants (FocalTech FT8716U and Renesas/Raydium
+  R69338), selected at runtime from the bootloader panel command line.
+
+allOf:
+  - $ref: panel-common.yaml#
+
+properties:
+  compatible:
+    const: nokia,pl2-panel
+
+  reg:
+    maxItems: 1
+
+  reset-gpios: true
+  backlight: true
+  port: true
+
+required:
+  - compatible
+  - reg
+  - reset-gpios
+  - port
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    dsi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        panel@0 {
+            compatible = "nokia,pl2-panel";
+            reg = <0>;
+            backlight = <&backlight>;
+            reset-gpios = <&tlmm 53 GPIO_ACTIVE_LOW>;
+
+            port {
+                panel_in: endpoint {
+                    remote-endpoint = <&dsi_out>;
+                };
+            };
+        };
+    };
+
+...
