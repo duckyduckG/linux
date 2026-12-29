@@ -1,0 +1,606 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/qcom,fg-common.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Qualcomm PMIC Fuel Gauge Gen3 / Gen4
+
+maintainers:
+  - Aman <duckyduckg65@gmail.com>
+
+description: |
+  Unified mainline binding for Qualcomm SPMI PMIC Fuel Gauge peripherals
+  across Gen3 (PMI8998, PM660) and Gen4 (PM8150B, PM7250B). Hardware
+  peripheral offsets, SRAM parameter tables, and ADC scaling are selected by
+  compatible string.
+
+properties:
+  compatible:
+    enum:
+      - qcom,pmi8998-v1-fg-gen3
+      - qcom,pmi8998-v2-fg-gen3
+      - qcom,pmi8998-fg-gen3
+      - qcom,pm660-fg-gen3
+      - qcom,pm8150b-v1-fg-gen4
+      - qcom,pm8150b-v2-fg-gen4
+      - qcom,pm8150b-fg-gen4
+      - qcom,pm7250b-fg-gen4
+
+  reg:
+    minItems: 1
+    maxItems: 4
+    description: |
+      Base SPMI address of BATT_SOC peripheral (typically 0x4000). When a
+      single address is provided, BATT_INFO (+0x100) and MEM_IF (+0x400) are
+      derived automatically; explicit reg entries may override
+      <batt_soc batt_info mem_if rradc>.
+
+  interrupts:
+    minItems: 1
+    maxItems: 24
+
+  interrupt-names:
+    minItems: 1
+    maxItems: 24
+    items:
+      enum:
+        - soc-delta
+        - msoc-delta
+        - bsoc-delta
+        - msoc-empty
+        - msoc-full
+        - msoc-high
+        - msoc-low
+        - soc-ready
+        - soc-update
+        - batt-temp-delta
+        - batt-temp-cold
+        - batt-temp-hot
+        - batt-id
+        - batt-missing
+        - vbatt-low
+        - vbatt-pred-delta
+        - dma-grant
+        - dma-xcp
+        - ima-rdy
+        - mem-avail
+        - mem-xcp
+        - ima-xcp
+        - mem-attn
+        - esr-delta
+
+  monitored-battery:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Phandle to a simple-battery node describing cell chemistry and design capacity.
+
+  power-supplies:
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    description: Phandle to the companion charger power supply.
+
+  qcom,fg-jeita-thresholds:
+    $ref: /schemas/types.yaml#/definitions/int32-array
+    minItems: 4
+    maxItems: 4
+    description: |
+      Hardware JEITA temperature thresholds in degrees Celsius:
+      <too_cold cold hot too_hot>.
+
+  qcom,fg-cutoff-voltage:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery cutoff voltage in millivolts (legacy alias).
+
+  qcom,fg-cutoff-voltage-mv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery cutoff voltage in millivolts.
+
+  qcom,fg-cutoff-lt-voltage-mv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Cold-temperature battery cutoff voltage in millivolts.
+
+  qcom,fg-empty-voltage:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery empty voltage in millivolts (legacy alias).
+
+  qcom,fg-empty-voltage-mv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: >
+      Battery empty voltage in millivolts (on Gen4, also used as fallback for
+      VBATT_LOW when qcom,fg-vbatt-low-mv is unset).
+
+  qcom,fg-vbatt-low-thr:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Low battery voltage alert threshold in millivolts (legacy alias).
+
+  qcom,fg-vbatt-low-mv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Low battery voltage alert threshold in millivolts.
+
+  qcom,fg-recharge-soc-thr:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Recharge SOC threshold percentage (0-100).
+
+  qcom,fg-auto-recharge-soc:
+    type: boolean
+    description: Use SOC-based auto-recharge threshold instead of recharge battery voltage.
+
+  qcom,fg-recharge-voltage:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Recharge battery voltage threshold in millivolts (legacy alias).
+
+  qcom,fg-sync-sleep-threshold-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 synchronous sleep current threshold in milliamps.
+
+  qcom,linearize-soc:
+    type: boolean
+    description: Linearize monotonic SOC reporting across recharge/full transitions.
+
+  qcom,rapid-soc-dec-en:
+    type: boolean
+    description: Enable rapid SOC decrease when battery voltage drops below cutoff voltage.
+
+  qcom,soc-scale-mode-en:
+    type: boolean
+    description: Enable Gen4 filtered voltage SOC scaling (FVSS) mode.
+
+  qcom,five-pin-battery:
+    type: boolean
+    description: Battery pack uses a 5-pin connector with separate sense lines.
+
+  qcom,fg-delta-soc-thr:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: >
+      Delta MSOC/BSOC interrupt threshold: percentage (1-99) on Gen3,
+      deci-percent (1-124, e.g. 10 = 1%) on Gen4. Zero leaves the
+      hardware default unchanged.
+
+  qcom,fg-jeita-hyst-temp:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Hardware JEITA temperature hysteresis in degrees Celsius (0-3).
+
+  qcom,fg-batt-temp-delta:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery temperature delta interrupt threshold in Kelvin.
+
+  qcom,fg-rsense-sel:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Current sensing resistor source selector (0-3).
+
+  qcom,fg-recharge-voltage-mv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Recharge battery voltage threshold in millivolts.
+
+  qcom,fg-chg-term-current:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Charge termination current in milliamps (legacy alias).
+
+  qcom,fg-chg-term-current-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Charge termination current in milliamps.
+
+  qcom,fg-chg-term-base-current:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Charge termination base current in milliamps (Gen3 SRAM).
+
+  qcom,fg-sys-term-current:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: System termination current in milliamps.
+
+  qcom,fg-cutoff-current:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Cutoff current in milliamps.
+
+  qcom,fg-rconn-mohms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery connector resistance in milliohms (Gen3 Rslow scaling).
+
+  qcom,fg-rconn-uohms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery connector resistance in microohms (Gen4 RCONN SRAM).
+
+  qcom,fg-cold-temp-threshold:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Cold-temperature threshold in deciDegC for cutoff/ESR adjustment.
+
+  qcom,fg-esr-clamp-mohms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Minimum ESR clamp in milliohms below cold-temp threshold.
+
+  qcom,fg-esr-meas-curr-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: ESR pull-down measurement current in milliamps (60, 120, 180, or 240).
+
+  qcom,fg-esr-pulse-thresh-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: ESR pulse qualification current threshold in milliamps (1-996).
+
+  qcom,fg-esr-filter-switch-temp:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Low-temperature threshold in deciDegC for switching to Gen3 LT ESR filters.
+
+  qcom,fg-esr-rt-filter-switch-temp:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Relaxed-temperature threshold in deciDegC for Gen3 RT ESR filters.
+
+  qcom,fg-esr-tight-flt-upct:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 ESR tight filter coefficient in micro-percent (legacy alias).
+
+  qcom,fg-esr-broad-flt-upct:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 ESR broad filter coefficient in micro-percent (legacy alias).
+
+  qcom,fg-esr-tight-filter-micro-pct:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 ESR tight room-temperature filter coefficient in micro-percent.
+
+  qcom,fg-esr-broad-filter-micro-pct:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 ESR broad room-temperature filter coefficient in micro-percent.
+
+  qcom,fg-esr-tight-lt-filter-micro-pct:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 ESR tight low-temperature filter coefficient in micro-percent.
+
+  qcom,fg-esr-broad-lt-filter-micro-pct:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 ESR broad low-temperature filter coefficient in micro-percent.
+
+  qcom,fg-esr-tight-rt-filter-micro-pct:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 ESR tight relaxed-temperature filter coefficient in micro-percent.
+
+  qcom,fg-esr-broad-rt-filter-micro-pct:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen3 ESR broad relaxed-temperature filter coefficient in micro-percent.
+
+  qcom,fg-esr-filter-factor:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen4 delta-ESR software IIR right-shift filter factor.
+
+  qcom,fg-delta-esr-thr:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen4 delta-ESR interrupt threshold in micro-ohms.
+
+  qcom,fg-delta-esr-disable-count:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen4 consecutive delta-ESR count before disabling fast calibration.
+
+  qcom,fg-use-sw-esr:
+    type: boolean
+    description: Explicitly enable software-managed ESR extraction in FG SRAM.
+
+  qcom,fg-disable-esr-pull-dn:
+    type: boolean
+    description: Disable hardware ESR pull-down current pulsing in BATT_INFO_ESR_PULL_DN_CFG.
+
+  qcom,fg-esr-calib-dischg:
+    type: boolean
+    description: Allow Gen4 ESR calibration pulses during discharging in SYS_CONFIG SRAM.
+
+  qcom,fg-esr-cal-soc-thresh:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen4 ESR calibration raw SOC window <min max> (0-255).
+
+  qcom,fg-esr-cal-temp-thresh:
+    $ref: /schemas/types.yaml#/definitions/int32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen4 ESR calibration battery temperature window <min max> in degrees Celsius (-127 to 127).
+
+  qcom,fg-esr-timer-awake:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Discharging ESR measurement timer cycles <init max>.
+
+  qcom,fg-esr-timer-charging:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Charging ESR measurement timer cycles <init max>.
+
+  qcom,fg-esr-timer-asleep:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen3 discharging ESR measurement timer cycles while suspended <init max>.
+
+  qcom,fg-esr-timer-shutdown:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen3 discharging ESR measurement timer cycles programmed at shutdown <init max>.
+
+  qcom,fg-esr-timer-chg-fast:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen4 fast-calibration charging ESR timer cycles <init max>.
+
+  qcom,fg-esr-timer-chg-slow:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen4 steady-state charging ESR timer cycles <init max>.
+
+  qcom,fg-esr-timer-dischg-fast:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen4 fast-calibration discharging ESR timer cycles <init max>.
+
+  qcom,fg-esr-timer-dischg-slow:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen4 steady-state discharging ESR timer cycles <init max>.
+
+  qcom,rslow-normal-coeffs:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 4
+    maxItems: 4
+    description: Gen4 normal-temperature discharge Rslow coefficients (4 bytes, SRAM word 78).
+
+  qcom,rslow-low-coeffs:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 4
+    maxItems: 4
+    description: Gen4 low-temperature (<0 degC) discharge Rslow coefficients (4 bytes, SRAM word 78).
+
+  qcom,therm-coefficients:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 5
+    maxItems: 5
+    description: Gen4 battery thermistor 16-bit polynomial coefficients (5 entries, SRAM word 4).
+
+  qcom,therm-center-offset:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen4 battery thermistor ratio center offset byte (SRAM word 3 offset 1).
+
+  qcom,batt-age-level:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen4 battery age level index matched against battery profiles and stored in SRAM word 288.
+
+  qcom,soh-range:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 2
+    maxItems: 2
+    description: Gen4 state-of-health percentage window <min max> associated with a battery age level profile.
+
+  qcom,fg-batt-temp-hot:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Gen4 hot battery temperature threshold in degrees Celsius.
+
+  qcom,fg-batt-temp-cold:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Gen4 cold battery temperature threshold in degrees Celsius.
+
+  qcom,fg-batt-temp-hyst:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen4 battery temperature hysteresis in degrees Celsius (0-3).
+
+  qcom,fg-batt-therm-freq:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen4 RRADC battery thermistor sampling frequency register value (1-255).
+
+  qcom,therm-pull-up:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [30, 100, 400]
+    description: RRADC battery thermistor pull-up resistance in kohms (30, 100, or 400).
+
+  qcom,batt-id-pullup-kohms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: External battery ID pull-up resistance in kohms.
+
+  qcom,fg-sys-min-voltage:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Minimum system voltage in millivolts for Gen4 SOC scaling.
+
+  qcom,soc-hi-res:
+    type: boolean
+    description: Report high-resolution centi-percent SOC (0-10000) in msoc_raw.
+
+  qcom,soc-scale-vbatt-mv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery voltage threshold in millivolts to enter SOC scaling mode.
+
+  qcom,soc-scale-time-ms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Time window in milliseconds for SOC scaling ramp.
+
+  qcom,force-calib-level:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Gen4 forced ADC calibration level override (0x00-0x83).
+
+  qcom,fg-bmd-en-delay-ms:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Settle delay in milliseconds before re-enabling BMD after BATT_ID read.
+
+  qcom,ki-coeff-soc:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 3
+    maxItems: 3
+    description: Three SOC thresholds (%) for discharge Ki coefficient scaling.
+
+  qcom,ki-coeff-soc-dischg:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 3
+    maxItems: 3
+    description: Three SOC thresholds (%) for discharge Ki coefficient scaling (QTI alias).
+
+  qcom,ki-coeff-low-dischg:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 3
+    maxItems: 3
+    description: Three low-current discharge Ki coefficients indexed by SOC band.
+
+  qcom,ki-coeff-med-dischg:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 3
+    maxItems: 3
+    description: Three medium-current discharge Ki coefficients indexed by SOC band.
+
+  qcom,ki-coeff-hi-dischg:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 3
+    maxItems: 3
+    description: Three high-current discharge Ki coefficients indexed by SOC band.
+
+  qcom,ki-coeff-full-soc-dischg:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Ki coefficient for full-SOC tracking during discharge.
+
+  qcom,ki-coeff-full-dischg:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Ki coefficient for full-SOC tracking during discharge (QTI alias).
+
+  qcom,ki-coeff-low-chg:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Low-current charging Ki coefficient (Gen4).
+
+  qcom,ki-coeff-med-chg:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Medium-current charging Ki coefficient (Gen4).
+
+  qcom,ki-coeff-hi-chg:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: High-current charging Ki coefficient.
+
+  qcom,ki-coeff-cutoff:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Cutoff Ki gain coefficient (Gen4).
+
+  qcom,ki-coeff-chg-low-med-thresh-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Charging low-to-medium Ki current threshold in milliamps (Gen4).
+
+  qcom,ki-coeff-chg-med-hi-thresh-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Charging medium-to-high Ki current threshold in milliamps (Gen4).
+
+  qcom,ki-coeff-dischg-low-med-thresh-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Discharging low-to-medium Ki current threshold in milliamps (Gen4).
+
+  qcom,ki-coeff-dischg-med-hi-thresh-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Discharging medium-to-high Ki current threshold in milliamps (Gen4).
+
+  qcom,slope-limit-temp-threshold:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Temperature threshold in deciDegC for switching slope limit coefficients.
+
+  qcom,slope-limit-coeffs:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 4
+    maxItems: 4
+    description: |
+      Four slope limit coefficients:
+      <low_temp_chg low_temp_dischg high_temp_chg high_temp_dischg>.
+
+  qcom,cl-start-capacity:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Maximum starting SOC (%) allowed to begin capacity learning.
+
+  qcom,cl-min-temp:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Minimum battery temperature in deciDegC for capacity learning.
+
+  qcom,cl-max-temp:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Maximum battery temperature in deciDegC for capacity learning.
+
+  qcom,cl-max-increment:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Maximum learned capacity increase per cycle in deci-percent.
+
+  qcom,cl-max-decrement:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Maximum learned capacity decrease per cycle in deci-percent.
+
+  qcom,cl-min-limit:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Minimum learned capacity floor below nominal in deci-percent.
+
+  qcom,cl-max-limit:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Maximum learned capacity ceiling above nominal in deci-percent.
+
+  qcom,cl-min-delta-batt-soc:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Minimum battery SOC delta (%) required for weighted capacity learning.
+
+  qcom,cl-skew:
+    $ref: /schemas/types.yaml#/definitions/int32
+    description: Capacity learning skew adjustment in deci-percent.
+
+  qcom,cl-wt-enable:
+    type: boolean
+    description: Enable weighted partial-cycle capacity learning.
+
+  qcom,cl-ibat-flt-thresh-ma:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Filtered battery current threshold in milliamps for capacity learning.
+
+  nvmem:
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    description: Optional Gen4 SDAM nvmem device phandle for learned capacity persistence.
+
+  nvmem-names:
+    items:
+      - const: fg_sdam
+
+  qcom,fg-force-load-profile:
+    type: boolean
+    description: Force writing DT battery profile into FG SRAM even if integrity bit is set.
+
+  qcom,hold-soc-while-full:
+    type: boolean
+    description: Hold reported capacity at 100% while charger status is FULL.
+
+  qcom,cycle-counter-en:
+    type: boolean
+    description: Enable battery charge cycle counter tracking.
+
+  qcom,battery-thermal-coefficients:
+    $ref: /schemas/types.yaml#/definitions/uint8-array
+    minItems: 3
+    maxItems: 3
+    description: Three-byte thermistor Steinhart-Hart polynomial coefficients [C1 C2 C3].
+
+  qcom,battery-data:
+    type: object
+    description: |
+      Optional container node holding battery profile child nodes with
+      qcom,fg-profile-data and optional qcom,batt-id-kohm resistance matching.
+    additionalProperties: true
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    spmi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        battery@4000 {
+            compatible = "qcom,pm660-fg-gen3";
+            reg = <0x4000>;
+            interrupts = <0x0 0x40 0x3 IRQ_TYPE_EDGE_RISING>;
+            interrupt-names = "soc-delta";
+            qcom,fg-jeita-thresholds = <0 15 45 55>;
+            qcom,fg-cutoff-voltage-mv = <3200>;
+            qcom,fg-recharge-voltage-mv = <4250>;
+            qcom,battery-thermal-coefficients = [a3 50 ff];
+        };
+    };

@@ -1189,6 +1189,46 @@ config CHARGER_QCOM_SMB2
 	  adds support for the SMB2 switch mode battery charger found
 	  in PMI8998 and related PMICs.
 
+config CHARGER_QCOM_SMB_COMMON
+	tristate "Qualcomm PMIC unified SMB Gen2/Gen5 charger driver"
+	depends on MFD_SPMI_PMIC
+	depends on IIO
+	depends on REGULATOR
+	imply BATTERY_QCOM_FG_COMMON
+	help
+	  Say Y or M here to enable the unified Qualcomm PMIC Switch-Mode
+	  Battery Charger driver supporting Gen2 (PMI8998, PM660) and Gen5
+	  (PM8150B, PM7250B, PM6150, PMI632) hardware generations, including
+	  the shared voter, step-charging, and SW JEITA engine.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called qcom-smb-common.
+
+config BATTERY_QCOM_FG_COMMON
+	tristate "Qualcomm PMIC unified Fuel Gauge Gen3/Gen4 driver"
+	depends on MFD_SPMI_PMIC
+	depends on CHARGER_QCOM_SMB_COMMON
+	help
+	  Say Y or M here to enable the unified Qualcomm PMIC Fuel Gauge driver
+	  supporting both Gen3 (PMI8998, PM660) and Gen4 (PM8150B, PM7250B)
+	  hardware generations via compatible strings and generation tables.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called qcom-fg-common.
+
+config CHARGER_QCOM_QNOVO_COMMON
+	tristate "Qualcomm PMIC unified Qnovo Gen2/Gen5 pulse-charging driver"
+	depends on MFD_SPMI_PMIC
+	depends on CHARGER_QCOM_SMB_COMMON
+	depends on BATTERY_QCOM_FG_COMMON
+	help
+	  Say Y or M here to enable the unified Qualcomm PMIC Qnovo adaptive
+	  pulse-charging driver supporting both Gen2 (PMI8998, PM660) and
+	  Gen5 (PM8150B, PM7250B) hardware generations.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called qcom-qnovo-common.
+
 config CHARGER_QCOM_SMB1351
 	tristate "Qualcomm SMB1351 parallel charger driver"
 	depends on I2C
