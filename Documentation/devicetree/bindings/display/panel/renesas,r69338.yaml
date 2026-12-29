@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/panel/renesas,r69338.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Renesas/Raydium R69338 MIPI-DSI panel
+
+maintainers:
+  - Aman <duckyduckg65@gmail.com>
+
+description:
+  Renesas/Raydium R69338 5.5" 1080x1920 video mode MIPI-DSI LCD panel found
+  in Nokia 6.1 (PL2) smartphones.
+
+allOf:
+  - $ref: panel-common.yaml#
+
+properties:
+  compatible:
+    const: renesas,r69338
+
+  reg:
+    maxItems: 1
+
+  reset-gpios: true
+  backlight: true
+  port: true
+
+required:
+  - compatible
+  - reg
+  - reset-gpios
+  - port
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    dsi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        panel@0 {
+            compatible = "renesas,r69338";
+            reg = <0>;
+            backlight = <&backlight>;
+            reset-gpios = <&tlmm 53 GPIO_ACTIVE_LOW>;
+
+            port {
+                panel_in: endpoint {
+                    remote-endpoint = <&dsi_out>;
+                };
+            };
+        };
+    };
+
+...
