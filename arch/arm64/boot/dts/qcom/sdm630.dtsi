@@ -1469,6 +1469,10 @@
 
 			power-domains = <&gcc USB_30_GDSC>;
 
+			interconnects = <&a2noc MASTER_USB3 &bimc SLAVE_EBI>,
+					<&gnoc MASTER_APSS_PROC &cnoc SLAVE_USB3_0>;
+			interconnect-names = "usb-ddr", "apps-usb";
+
 			resets = <&gcc GCC_USB_30_BCR>;
 
 			snps,dis_u2_susphy_quirk;
@@ -1954,6 +1958,7 @@
 			clock-frequency = <400000>;
 			dmas = <&blsp1_dma 4>, <&blsp1_dma 5>;
 			dma-names = "tx", "rx";
+			interconnects = <&a2noc MASTER_BLSP_1 &bimc SLAVE_EBI>;
 
 			pinctrl-names = "default", "sleep";
 			pinctrl-0 = <&i2c1_default>;
@@ -1974,6 +1979,7 @@
 			clock-frequency = <400000>;
 			dmas = <&blsp1_dma 6>, <&blsp1_dma 7>;
 			dma-names = "tx", "rx";
+			interconnects = <&a2noc MASTER_BLSP_1 &bimc SLAVE_EBI>;
 
 			pinctrl-names = "default", "sleep";
 			pinctrl-0 = <&i2c2_default>;
@@ -1994,6 +2000,7 @@
 			clock-frequency = <400000>;
 			dmas = <&blsp1_dma 8>, <&blsp1_dma 9>;
 			dma-names = "tx", "rx";
+			interconnects = <&a2noc MASTER_BLSP_1 &bimc SLAVE_EBI>;
 
 			pinctrl-names = "default", "sleep";
 			pinctrl-0 = <&i2c3_default>;
@@ -2014,6 +2021,7 @@
 			clock-frequency = <400000>;
 			dmas = <&blsp1_dma 10>, <&blsp1_dma 11>;
 			dma-names = "tx", "rx";
+			interconnects = <&a2noc MASTER_BLSP_1 &bimc SLAVE_EBI>;
 
 			pinctrl-names = "default", "sleep";
 			pinctrl-0 = <&i2c4_default>;
@@ -2062,6 +2070,7 @@
 			clock-frequency = <400000>;
 			dmas = <&blsp2_dma 4>, <&blsp2_dma 5>;
 			dma-names = "tx", "rx";
+			interconnects = <&a2noc MASTER_BLSP_2 &bimc SLAVE_EBI>;
 
 			pinctrl-names = "default", "sleep";
 			pinctrl-0 = <&i2c5_default>;
@@ -2082,6 +2091,7 @@
 			clock-frequency = <400000>;
 			dmas = <&blsp2_dma 6>, <&blsp2_dma 7>;
 			dma-names = "tx", "rx";
+			interconnects = <&a2noc MASTER_BLSP_2 &bimc SLAVE_EBI>;
 
 			pinctrl-names = "default", "sleep";
 			pinctrl-0 = <&i2c6_default>;
@@ -2102,6 +2112,7 @@
 			clock-frequency = <400000>;
 			dmas = <&blsp2_dma 8>, <&blsp2_dma 9>;
 			dma-names = "tx", "rx";
+			interconnects = <&a2noc MASTER_BLSP_2 &bimc SLAVE_EBI>;
 
 			pinctrl-names = "default", "sleep";
 			pinctrl-0 = <&i2c7_default>;
@@ -2142,6 +2153,7 @@
 			clock-frequency = <400000>;
 			dmas = <&blsp2_dma 10>, <&blsp2_dma 11>;
 			dma-names = "tx", "rx";
+			interconnects = <&a2noc MASTER_BLSP_2 &bimc SLAVE_EBI>;
 
 			pinctrl-names = "default", "sleep";
 			pinctrl-0 = <&i2c8_default>;
