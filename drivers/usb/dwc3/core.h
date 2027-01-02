@@ -1058,6 +1058,7 @@ struct dwc3_glue_ops {
  * @dr_mode: requested mode of operation
  * @current_dr_role: current role of operation when in dual-role mode
  * @desired_dr_role: desired role of operation when in dual-role mode
+ * @role_none: controller is torn down and PHYs powered off for USB_ROLE_NONE
  * @edev: extcon handle
  * @edev_nb: extcon notifier
  * @hsphy_mode: UTMI phy mode, one of following:
@@ -1070,6 +1071,9 @@ struct dwc3_glue_ops {
  * @usb_psy_name: name of the USB power supply
  * @psy_nb: power supply notifier block
  * @vbus_draw_work: Work to set the vbus drawing limit
+ * @charger_work: Work to gate gadget pullup from charger USB type
+ * @charger_gate: true when charger USB type controls gadget pullup
+ * @charger_data_blocked: true when gadget must stay disconnected for charger detection
  * @current_limit: How much current to draw from vbus, in milliAmperes.
  * @usb2_phy: pointer to USB2 PHY
  * @usb3_phy: pointer to USB3 PHY
@@ -1261,6 +1265,7 @@ struct dwc3 {
 	enum usb_dr_mode	dr_mode;
 	u32			current_dr_role;
 	u32			desired_dr_role;
+	bool			role_none;
 	struct extcon_dev	*edev;
 	struct notifier_block	edev_nb;
 	enum usb_phy_interface	hsphy_mode;
@@ -1271,6 +1276,10 @@ struct dwc3 {
 	const char		*usb_psy_name;
 	struct notifier_block	psy_nb;
 	struct work_struct	vbus_draw_work;
+	struct work_struct	charger_work;
+	bool			charger_gate;
+	bool			charger_data_blocked;
+	bool			charger_phy_off;
 	unsigned int		current_limit;
 
 #define DWC3_CURRENT_UNSPECIFIED	UINT_MAX

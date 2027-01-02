@@ -46,6 +46,8 @@ static int qcom_pmic_typec_probe(struct platform_device *pdev)
 	u32 base;
 	int ret;
 
+	dev_dbg(dev, "probe: start\n");
+
 	res = of_device_get_match_data(dev);
 	if (!res)
 		return -ENODEV;
@@ -67,24 +69,33 @@ static int qcom_pmic_typec_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
+	dev_dbg(dev, "probe: initializing Type-C port backend (base=0x%x)\n",
+		 base);
 	ret = res->port_probe(pdev, tcpm, res->port_res, regmap, base);
-	if (ret)
+	if (ret) {
+		dev_err(dev, "probe: Type-C port backend failed: %d\n", ret);
 		return ret;
+	}
+	dev_dbg(dev, "probe: Type-C port backend ready\n");
 
 	if (res->pdphy_res) {
 		ret = of_property_read_u32_index(np, "reg", 1, &base);
 		if (ret)
 			return ret;
 
+		dev_dbg(dev, "probe: initializing PD PHY (base=0x%x)\n", base);
 		ret = qcom_pmic_typec_pdphy_probe(pdev, tcpm,
 						  res->pdphy_res, regmap, base);
-		if (ret)
+		if (ret) {
+			dev_err(dev, "probe: PD PHY probe failed: %d\n", ret);
 			return ret;
+		}
 	} else {
 		ret = qcom_pmic_typec_pdphy_stub_probe(pdev, tcpm);
 		if (ret)
 			return ret;
 	}
+	dev_dbg(dev, "probe: PD PHY ready\n");
 
 	platform_set_drvdata(pdev, tcpm);
 
@@ -98,24 +109,34 @@ static int qcom_pmic_typec_probe(struct platform_device *pdev)
 		goto fwnode_remove;
 	}
 
+	dev_dbg(dev, "probe: registering tcpm port\n");
 	tcpm->tcpm_port = tcpm_register_port(tcpm->dev, &tcpm->tcpc);
 	if (IS_ERR(tcpm->tcpm_port)) {
 		ret = PTR_ERR(tcpm->tcpm_port);
+		dev_err(dev, "probe: tcpm_register_port failed: %d\n", ret);
 		goto fwnode_remove;
 	}
+	dev_dbg(dev, "probe: tcpm port registered, calling port_start\n");
 
 	ret = tcpm->port_start(tcpm, tcpm->tcpm_port);
-	if (ret)
+	if (ret) {
+		dev_err(dev, "probe: port_start failed: %d\n", ret);
 		goto port_unregister;
+	}
+	dev_dbg(dev, "probe: port_start done, calling pdphy_start\n");
 
 	ret = tcpm->pdphy_start(tcpm, tcpm->tcpm_port);
-	if (ret)
+	if (ret) {
+		dev_err(dev, "probe: pdphy_start failed: %d\n", ret);
 		goto port_stop;
+	}
+	dev_dbg(dev, "probe: pdphy_start done, adding HPD bridge\n");
 
 	ret = devm_drm_dp_hpd_bridge_add(tcpm->dev, bridge_dev);
 	if (ret)
 		goto pdphy_stop;
 
+	dev_dbg(dev, "probe: complete\n");
 	return 0;
 
 pdphy_stop:

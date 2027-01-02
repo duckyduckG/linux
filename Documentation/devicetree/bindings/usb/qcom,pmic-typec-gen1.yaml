@@ -50,6 +50,32 @@ properties:
   vdd-pdphy-supply:
     description: VDD regulator supply to the PDPHY.
 
+  qcom,disable-factory-mode:
+    type: boolean
+    description: Disable Type-C factory-mode detection.
+
+  qcom,stay-src-on-vconn-oc:
+    type: boolean
+    description: Remain in Attached.SRC when VCONN over-current occurs.
+
+  qcom,max-vconn-softstart:
+    type: boolean
+    description: Select the maximum VCONN soft-start setting.
+
+  qcom,dfp-cc-1p6v-threshold:
+    type: boolean
+    description: Use the 1.6 V DFP CC threshold instead of 1.4 V.
+
+  qcom,disable-hw-trysink:
+    type: boolean
+    description:
+      Keep hardware Try.SNK disabled so TCPM handles Try.SNK/Try.SRC
+      policy in software. Hardware Try.SNK stays enabled by default.
+
+  qcom,disable-legacy-cable-irq:
+    type: boolean
+    description: Disable legacy and non-compliant cable detection interrupts.
+
   connector:
     type: object
     $ref: /schemas/connector/usb-connector.yaml#

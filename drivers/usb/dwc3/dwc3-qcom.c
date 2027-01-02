@@ -85,6 +85,7 @@ struct dwc3_qcom {
 	struct icc_path		*icc_path_apps;
 
 	enum usb_role		current_role;
+	struct mutex		role_lock;
 };
 
 #define to_dwc3_qcom(d) container_of((d), struct dwc3_qcom, dwc)
@@ -577,24 +578,29 @@ static void dwc3_qcom_set_role_notifier(struct dwc3 *dwc, enum usb_role next_rol
 {
 	struct dwc3_qcom *qcom = to_dwc3_qcom(dwc);
 
+	/* DWC3 core owns PHY power; the glue only controls VBUS override. */
+	flush_work(&dwc->drd_work);
+
+	mutex_lock(&qcom->role_lock);
 	if (qcom->current_role == next_role)
-		return;
+		goto out_unlock;
+
+	dev_dbg(qcom->dev, "role: %d -> %d\n",
+		qcom->current_role, next_role);
 
 	if (pm_runtime_resume_and_get(qcom->dev)) {
 		dev_dbg(qcom->dev, "Failed to resume device\n");
-		return;
+		goto out_unlock;
 	}
 
 	dwc3_qcom_vbus_override_enable(qcom, next_role == USB_ROLE_DEVICE);
+	qcom->current_role = next_role;
 
 	pm_runtime_mark_last_busy(qcom->dev);
 	pm_runtime_put_sync(qcom->dev);
 
-	/*
-	 * Current role changes via usb_role_switch_set_role callback protected
-	 * internally by mutex lock.
-	 */
-	qcom->current_role = next_role;
+out_unlock:
+	mutex_unlock(&qcom->role_lock);
 }
 
 static void dwc3_qcom_run_stop_notifier(struct dwc3 *dwc, bool is_on)
@@ -696,6 +702,7 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	if (ignore_pipe_clk)
 		dwc3_qcom_select_utmi_clk(qcom);
 
+	mutex_init(&qcom->role_lock);
 	qcom->mode = usb_get_dr_mode(dev);
 
 	if (qcom->mode == USB_DR_MODE_HOST) {
