@@ -422,6 +422,17 @@
 	qcom,fv-max-uv = <4400000>;
 	qcom,wd-bark-time-secs = <64>;
 	qcom,float-option = <1>;
+	/*
+	 * FIH 4.19 PM660 boost frequency policy: 1 A threshold,
+	 * 1600 kHz at/below threshold and 800 kHz above it.
+	 */
+	qcom,boost-threshold-ua = <1000000>;
+	qcom,boost-threshold-inclusive;
+	qcom,freq-below-otg-threshold = <1600>;
+	qcom,freq-above-otg-threshold = <800>;
+	qcom,otg-vbus-linger-ms = <100>;
+	qcom,otg-vsafe5v-timeout-ms = <110>;
+	qcom,disable-otg-oc-hiccup;
 	qcom,thermal-mitigation = <3000000 2700000 2500000 2300000 2100000
 				   2000000 1600000 1200000 1000000 700000
 				   600000 500000 100000 0>;
@@ -465,6 +476,12 @@
 
 &pm660_typec {
 	vdd-pdphy-supply = <&vreg_l7b_3p125>;
+	qcom,disable-factory-mode;
+	qcom,stay-src-on-vconn-oc;
+	qcom,max-vconn-softstart;
+	qcom,dfp-cc-1p6v-threshold;
+	qcom,disable-hw-trysink;
+	qcom,disable-legacy-cable-irq;
 
 	status = "okay";
 
@@ -1165,19 +1182,17 @@
 &usb3 {
 	qcom,select-utmi-as-pipe-clk;
 	wakeup-source;
-
-	status = "okay";
-};
-
-&usb3_dwc3 {
 	maximum-speed = "high-speed";
 	phys = <&qusb2phy0>;
 	phy-names = "usb2-phy";
-	wakeup-source;
 
 	dr_mode = "otg";
 	usb-role-switch;
 	role-switch-default-mode = "peripheral";
+	usb-psy-name = "qcom-smb-charger";
+	snps,charger-data-gating;
+
+	status = "okay";
 
 	port {
 		usb_dwc3_hs_out: endpoint {
