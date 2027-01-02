@@ -4951,6 +4951,12 @@ int dwc3_gadget_init(struct dwc3 *dwc)
 		goto err5;
 	}
 
+	if (dwc->charger_data_blocked) {
+		ret = usb_gadget_deactivate(dwc->gadget);
+		if (ret)
+			dev_dbg(dwc->dev, "failed to hold gadget disconnected: %d\n", ret);
+	}
+
 	if (DWC3_IP_IS(DWC32) && dwc->maximum_speed == USB_SPEED_SUPER_PLUS)
 		dwc3_gadget_set_ssp_rate(dwc->gadget, dwc->max_ssp_rate);
 	else
@@ -4987,15 +4993,18 @@ EXPORT_SYMBOL_GPL(dwc3_gadget_init);
 
 void dwc3_gadget_exit(struct dwc3 *dwc)
 {
-	if (!dwc->gadget)
+	struct usb_gadget *gadget = dwc->gadget;
+
+	if (!gadget)
 		return;
 
 	cancel_work_sync(&dwc->err_recovery_work);
 	mutex_destroy(&dwc->connect_mutex);
 	dwc3_enable_susphy(dwc, true);
-	usb_del_gadget(dwc->gadget);
+	usb_del_gadget(gadget);
 	dwc3_gadget_free_endpoints(dwc);
-	usb_put_gadget(dwc->gadget);
+	usb_put_gadget(gadget);
+	dwc->gadget = NULL;
 	dma_free_coherent(dwc->sysdev, DWC3_BOUNCE_SIZE, dwc->bounce,
 			  dwc->bounce_addr);
 	kfree(dwc->setup_buf);

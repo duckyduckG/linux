@@ -38,6 +38,19 @@ properties:
       - description: USB2/HS PHY
       - description: USB3/SS PHY
 
+  usb-psy-name:
+    $ref: /schemas/types.yaml#/definitions/string
+    description:
+      Name of the USB charger power supply used for current-limit reporting
+      and optional charger-driven gadget connect gating.
+
+  snps,charger-data-gating:
+    description:
+      Keep the gadget pullup deasserted while the charger power supply reports
+      an unknown, detection-pending, or non-data USB type, and assert it only
+      for SDP, CDP, or PD contracts. Requires usb-psy-name.
+    type: boolean
+
   phys:
     minItems: 1
     maxItems: 19

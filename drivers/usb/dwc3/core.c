@@ -162,6 +162,32 @@ void dwc3_set_prtcap(struct dwc3 *dwc, u32 mode, bool ignore_susphy)
 }
 EXPORT_SYMBOL_GPL(dwc3_set_prtcap);
 
+static int dwc3_phy_power_on(struct dwc3 *dwc);
+static void dwc3_phy_power_off(struct dwc3 *dwc);
+
+static void dwc3_charger_phy_set(struct dwc3 *dwc, bool off)
+{
+	int i, ret;
+
+	if (off == dwc->charger_phy_off)
+		return;
+
+	if (off) {
+		for (i = 0; i < dwc->num_usb2_ports; i++)
+			phy_power_off(dwc->usb2_generic_phy[i]);
+		dwc->charger_phy_off = true;
+		return;
+	}
+
+	for (i = 0; i < dwc->num_usb2_ports; i++) {
+		ret = phy_power_on(dwc->usb2_generic_phy[i]);
+		if (ret)
+			dev_err(dwc->dev, "failed to power on USB2 PHY %d: %d\n",
+				i, ret);
+	}
+	dwc->charger_phy_off = false;
+}
+
 static void __dwc3_set_mode(struct work_struct *work)
 {
 	struct dwc3 *dwc = work_to_dwc(work);
@@ -169,11 +195,15 @@ static void __dwc3_set_mode(struct work_struct *work)
 	int ret;
 	u32 reg;
 	u32 desired_dr_role;
+	bool was_role_none;
 	int i;
 
 	mutex_lock(&dwc->mutex);
 	spin_lock_irqsave(&dwc->lock, flags);
 	desired_dr_role = dwc->desired_dr_role;
+	if (!desired_dr_role && dwc->charger_gate && !dwc->charger_data_blocked)
+		desired_dr_role = DWC3_GCTL_PRTCAP_DEVICE;
+	was_role_none = dwc->role_none;
 	spin_unlock_irqrestore(&dwc->lock, flags);
 
 	pm_runtime_get_sync(dwc->dev);
@@ -181,32 +211,76 @@ static void __dwc3_set_mode(struct work_struct *work)
 	if (dwc->current_dr_role == DWC3_GCTL_PRTCAP_OTG)
 		dwc3_otg_update(dwc, 0);
 
-	if (!desired_dr_role)
-		goto out;
+	if (!desired_dr_role) {
+		if (was_role_none)
+			goto out;
 
-	if (desired_dr_role == dwc->current_dr_role)
-		goto out;
+		dwc3_charger_phy_set(dwc, false);
 
-	if (desired_dr_role == DWC3_GCTL_PRTCAP_OTG && dwc->edev)
-		goto out;
+		switch (dwc->current_dr_role) {
+		case DWC3_GCTL_PRTCAP_HOST:
+			dwc3_host_exit(dwc);
+			break;
+		case DWC3_GCTL_PRTCAP_DEVICE:
+			dwc3_gadget_exit(dwc);
+			dwc3_event_buffers_cleanup(dwc);
+			break;
+		case DWC3_GCTL_PRTCAP_OTG:
+			dwc3_otg_exit(dwc);
+			spin_lock_irqsave(&dwc->lock, flags);
+			dwc->desired_otg_role = DWC3_OTG_ROLE_IDLE;
+			spin_unlock_irqrestore(&dwc->lock, flags);
+			dwc3_otg_update(dwc, 1);
+			break;
+		default:
+			break;
+		}
 
-	switch (dwc->current_dr_role) {
-	case DWC3_GCTL_PRTCAP_HOST:
-		dwc3_host_exit(dwc);
-		break;
-	case DWC3_GCTL_PRTCAP_DEVICE:
-		dwc3_gadget_exit(dwc);
-		dwc3_event_buffers_cleanup(dwc);
-		break;
-	case DWC3_GCTL_PRTCAP_OTG:
-		dwc3_otg_exit(dwc);
 		spin_lock_irqsave(&dwc->lock, flags);
-		dwc->desired_otg_role = DWC3_OTG_ROLE_IDLE;
+		dwc->role_none = true;
 		spin_unlock_irqrestore(&dwc->lock, flags);
-		dwc3_otg_update(dwc, 1);
-		break;
-	default:
-		break;
+		dwc3_phy_power_off(dwc);
+		goto out;
+	}
+
+	if (desired_dr_role == dwc->current_dr_role && !was_role_none)
+		goto out;
+
+	if (desired_dr_role == DWC3_GCTL_PRTCAP_OTG && dwc->edev &&
+	    !was_role_none)
+		goto out;
+
+	if (!was_role_none) {
+		dwc3_charger_phy_set(dwc, false);
+		switch (dwc->current_dr_role) {
+		case DWC3_GCTL_PRTCAP_HOST:
+			dwc3_host_exit(dwc);
+			break;
+		case DWC3_GCTL_PRTCAP_DEVICE:
+			dwc3_gadget_exit(dwc);
+			dwc3_event_buffers_cleanup(dwc);
+			break;
+		case DWC3_GCTL_PRTCAP_OTG:
+			dwc3_otg_exit(dwc);
+			spin_lock_irqsave(&dwc->lock, flags);
+			dwc->desired_otg_role = DWC3_OTG_ROLE_IDLE;
+			spin_unlock_irqrestore(&dwc->lock, flags);
+			dwc3_otg_update(dwc, 1);
+			break;
+		default:
+			break;
+		}
+	}
+
+	if (was_role_none) {
+		ret = dwc3_phy_power_on(dwc);
+		if (ret) {
+			dev_err(dwc->dev, "failed to power on PHYs: %d\n", ret);
+			goto out;
+		}
+		spin_lock_irqsave(&dwc->lock, flags);
+		dwc->role_none = false;
+		spin_unlock_irqrestore(&dwc->lock, flags);
 	}
 
 	/*
@@ -273,6 +347,8 @@ static void __dwc3_set_mode(struct work_struct *work)
 		ret = dwc3_gadget_init(dwc);
 		if (ret)
 			dev_err(dwc->dev, "failed to initialize peripheral\n");
+		else if (dwc->charger_data_blocked)
+			dwc3_charger_phy_set(dwc, true);
 		break;
 	case DWC3_GCTL_PRTCAP_OTG:
 		dwc3_otg_init(dwc);
@@ -994,7 +1070,9 @@ static void dwc3_clk_disable(struct dwc3 *dwc)
 void dwc3_core_exit(struct dwc3 *dwc)
 {
 	dwc3_event_buffers_cleanup(dwc);
-	dwc3_phy_power_off(dwc);
+	dwc3_charger_phy_set(dwc, false);
+	if (!dwc->role_none)
+		dwc3_phy_power_off(dwc);
 	dwc3_phy_exit(dwc);
 	dwc3_clk_disable(dwc);
 	reset_control_assert(dwc->reset);
@@ -2180,12 +2258,89 @@ static void dwc3_vbus_draw_work(struct work_struct *work)
 	union power_supply_propval val = {0};
 	int ret;
 
+	if (!dwc->usb_psy)
+		return;
+	if (dwc->charger_gate &&
+	    (READ_ONCE(dwc->charger_data_blocked) || dwc->current_limit < 100))
+		return;
+
 	val.intval = 1000 * (dwc->current_limit);
 	ret = power_supply_set_property(dwc->usb_psy, POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT, &val);
 
 	if (ret < 0)
 		dev_dbg(dwc->dev, "Error (%d) setting vbus draw (%d mA)\n",
 			ret, dwc->current_limit);
+}
+
+static bool dwc3_usb_type_allows_data(int type)
+{
+	switch (type) {
+	case POWER_SUPPLY_USB_TYPE_SDP:
+	case POWER_SUPPLY_USB_TYPE_CDP:
+	case POWER_SUPPLY_USB_TYPE_PD:
+	case POWER_SUPPLY_USB_TYPE_PD_DRP:
+	case POWER_SUPPLY_USB_TYPE_PD_PPS:
+	case POWER_SUPPLY_USB_TYPE_PD_SPR_AVS:
+	case POWER_SUPPLY_USB_TYPE_PD_PPS_SPR_AVS:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static void dwc3_charger_work(struct work_struct *work)
+{
+	struct dwc3 *dwc = container_of(work, struct dwc3, charger_work);
+	union power_supply_propval online = {0}, type = {0};
+	unsigned long flags;
+	bool blocked = true;
+	bool wake_device = false;
+	int ret;
+
+	if (!dwc->charger_gate || !dwc->usb_psy)
+		return;
+
+	ret = power_supply_get_property(dwc->usb_psy,
+					POWER_SUPPLY_PROP_ONLINE, &online);
+	if (!ret && online.intval) {
+		ret = power_supply_get_property(dwc->usb_psy,
+						POWER_SUPPLY_PROP_USB_TYPE,
+						&type);
+		if (!ret && dwc3_usb_type_allows_data(type.intval))
+			blocked = false;
+	}
+
+	mutex_lock(&dwc->mutex);
+	spin_lock_irqsave(&dwc->lock, flags);
+	dwc->charger_data_blocked = blocked;
+	if (!blocked && dwc->role_none &&
+	    dwc->desired_dr_role != DWC3_GCTL_PRTCAP_HOST)
+		wake_device = true;
+	spin_unlock_irqrestore(&dwc->lock, flags);
+
+	if (wake_device) {
+		mutex_unlock(&dwc->mutex);
+		dwc3_pre_set_role(dwc, USB_ROLE_DEVICE);
+		queue_work(system_freezable_wq, &dwc->drd_work);
+		return;
+	}
+
+	if (!dwc->role_none && dwc->gadget) {
+		if (blocked) {
+			ret = usb_gadget_deactivate(dwc->gadget);
+			if (ret)
+				dev_dbg(dwc->dev, "charger gadget deactivate failed: %d\n",
+					ret);
+			dwc3_charger_phy_set(dwc, true);
+		} else {
+			dwc3_charger_phy_set(dwc, false);
+			ret = usb_gadget_activate(dwc->gadget);
+			if (ret)
+				dev_dbg(dwc->dev, "charger gadget activate failed: %d\n",
+					ret);
+		}
+	}
+	mutex_unlock(&dwc->mutex);
 }
 
 static int dwc3_psy_notifier(struct notifier_block *nb,
@@ -2195,36 +2350,36 @@ static int dwc3_psy_notifier(struct notifier_block *nb,
 	struct power_supply *psy = data;
 	unsigned long flags;
 
-	if (dwc->usb_psy)
+	if (!psy || !psy->desc || !psy->desc->name)
 		return NOTIFY_DONE;
 
 	if (strcmp(psy->desc->name, dwc->usb_psy_name) != 0)
 		return NOTIFY_DONE;
 
-	/* Explicitly get the reference for this psy */
-	psy = power_supply_get_by_name(dwc->usb_psy_name);
-	if (!psy)
-		return NOTIFY_DONE;
-
 	spin_lock_irqsave(&dwc->lock, flags);
-	/*
-	 * The USB power_supply may already be set. This can happen if notifier
-	 * callbacks for the USB power_supply race, or if a previous notifier
-	 * callback has already successfully fetched and associated the instance.
-	 * In such cases, release the newly acquired reference and ignore
-	 * subsequent notifications until the notifier is unregistered.
-	 */
-	if (dwc->usb_psy) {
+	if (!dwc->usb_psy) {
 		spin_unlock_irqrestore(&dwc->lock, flags);
-		power_supply_put(psy);
-		return NOTIFY_DONE;
+		/* Try to acquire the reference outside the spinlock. */
+		psy = power_supply_get_by_name(dwc->usb_psy_name);
+		if (!psy)
+			return NOTIFY_DONE;
+		spin_lock_irqsave(&dwc->lock, flags);
+		if (dwc->usb_psy) {
+			spin_unlock_irqrestore(&dwc->lock, flags);
+			power_supply_put(psy);
+			psy = NULL;
+		} else {
+			dwc->usb_psy = psy;
+			if (dwc->current_limit != DWC3_CURRENT_UNSPECIFIED)
+				schedule_work(&dwc->vbus_draw_work);
+			spin_unlock_irqrestore(&dwc->lock, flags);
+		}
+	} else {
+		spin_unlock_irqrestore(&dwc->lock, flags);
 	}
 
-	dwc->usb_psy = psy;
-	if (dwc->current_limit != DWC3_CURRENT_UNSPECIFIED)
-		schedule_work(&dwc->vbus_draw_work);
-	spin_unlock_irqrestore(&dwc->lock, flags);
-
+	if (dwc->charger_gate)
+		schedule_work(&dwc->charger_work);
 	return NOTIFY_OK;
 }
 
@@ -2238,7 +2393,22 @@ static void dwc3_get_usb_power_supply(struct dwc3 *dwc)
 	if (ret < 0)
 		return;
 
+	dwc->charger_gate = device_property_read_bool(dwc->dev,
+						      "snps,charger-data-gating");
+	if (dwc->charger_gate) {
+		mutex_lock(&dwc->mutex);
+		spin_lock_irqsave(&dwc->lock, flags);
+		dwc->charger_data_blocked = true;
+		spin_unlock_irqrestore(&dwc->lock, flags);
+		if (!dwc->role_none && dwc->gadget) {
+			usb_gadget_deactivate(dwc->gadget);
+			dwc3_charger_phy_set(dwc, true);
+		}
+		mutex_unlock(&dwc->mutex);
+	}
+
 	INIT_WORK(&dwc->vbus_draw_work, dwc3_vbus_draw_work);
+	INIT_WORK(&dwc->charger_work, dwc3_charger_work);
 
 	dwc->current_limit = DWC3_CURRENT_UNSPECIFIED;
 	dwc->psy_nb.notifier_call = dwc3_psy_notifier;
@@ -2253,24 +2423,19 @@ static void dwc3_get_usb_power_supply(struct dwc3 *dwc)
 	if (!psy)
 		return;
 
-	/* Unregister the notifier now that we have the power supply */
-	power_supply_unreg_notifier(&dwc->psy_nb);
-	dwc->psy_nb.notifier_call = NULL;
-
 	spin_lock_irqsave(&dwc->lock, flags);
-	/*
-	 * It is possible that the notifier callback ran before we reached here
-	 * and successfully fetched the power supply. In that case we need to
-	 * release the above reference.
-	 */
 	if (dwc->usb_psy) {
 		spin_unlock_irqrestore(&dwc->lock, flags);
 		power_supply_put(psy);
-		return;
+	} else {
+		dwc->usb_psy = psy;
+		if (dwc->current_limit != DWC3_CURRENT_UNSPECIFIED)
+			schedule_work(&dwc->vbus_draw_work);
+		spin_unlock_irqrestore(&dwc->lock, flags);
 	}
 
-	dwc->usb_psy = psy;
-	spin_unlock_irqrestore(&dwc->lock, flags);
+	if (dwc->charger_gate)
+		schedule_work(&dwc->charger_work);
 }
 
 int dwc3_core_probe(const struct dwc3_probe_data *data)
@@ -2319,8 +2484,6 @@ int dwc3_core_probe(const struct dwc3_probe_data *data)
 	dwc3_get_software_properties(dwc, &data->properties);
 
 	spin_lock_init(&dwc->lock);
-
-	dwc3_get_usb_power_supply(dwc);
 
 	if (!data->ignore_clocks_and_resets) {
 		dwc->reset = devm_reset_control_array_get_optional_shared(dev);
@@ -2412,7 +2575,9 @@ int dwc3_core_probe(const struct dwc3_probe_data *data)
 	dwc3_debugfs_init(dwc);
 
 	if (!data->skip_core_init_mode) {
+		mutex_lock(&dwc->mutex);
 		ret = dwc3_core_init_mode(dwc);
+		mutex_unlock(&dwc->mutex);
 		if (ret)
 			goto err_exit_debugfs;
 	}
@@ -2420,6 +2585,8 @@ int dwc3_core_probe(const struct dwc3_probe_data *data)
 	pm_runtime_put(dev);
 
 	dma_set_max_seg_size(dev, UINT_MAX);
+
+	dwc3_get_usb_power_supply(dwc);
 
 	return 0;
 
@@ -2442,10 +2609,16 @@ err_disable_clks:
 err_assert_reset:
 	reset_control_assert(dwc->reset);
 err_put_psy:
-	if (dwc->psy_nb.notifier_call)
+	if (dwc->psy_nb.notifier_call) {
 		power_supply_unreg_notifier(&dwc->psy_nb);
-	if (dwc->usb_psy)
+		dwc->psy_nb.notifier_call = NULL;
+		cancel_work_sync(&dwc->charger_work);
+		cancel_work_sync(&dwc->vbus_draw_work);
+	}
+	if (dwc->usb_psy) {
 		power_supply_put(dwc->usb_psy);
+		dwc->usb_psy = NULL;
+	}
 
 	return ret;
 }
@@ -2481,6 +2654,13 @@ void dwc3_core_remove(struct dwc3 *dwc)
 {
 	pm_runtime_get_sync(dwc->dev);
 
+	if (dwc->psy_nb.notifier_call) {
+		power_supply_unreg_notifier(&dwc->psy_nb);
+		dwc->psy_nb.notifier_call = NULL;
+		cancel_work_sync(&dwc->charger_work);
+		cancel_work_sync(&dwc->vbus_draw_work);
+	}
+
 	dwc3_core_exit_mode(dwc);
 	dwc3_debugfs_exit(dwc);
 
@@ -2501,12 +2681,9 @@ void dwc3_core_remove(struct dwc3 *dwc)
 
 	dwc3_free_event_buffers(dwc);
 
-	if (dwc->psy_nb.notifier_call)
-		power_supply_unreg_notifier(&dwc->psy_nb);
-
 	if (dwc->usb_psy) {
-		cancel_work_sync(&dwc->vbus_draw_work);
 		power_supply_put(dwc->usb_psy);
+		dwc->usb_psy = NULL;
 	}
 }
 EXPORT_SYMBOL_GPL(dwc3_core_remove);
@@ -2548,6 +2725,9 @@ static int dwc3_suspend_common(struct dwc3 *dwc, pm_message_t msg)
 	u32 reg;
 	int i;
 	int ret;
+
+	if (dwc->role_none)
+		return 0;
 
 	if (!pm_runtime_suspended(dwc->dev) && !PMSG_IS_AUTO(msg)) {
 		dwc->susphy_state = (dwc3_readl(dwc, DWC3_GUSB2PHYCFG(0)) &
@@ -2627,6 +2807,9 @@ static int dwc3_resume_common(struct dwc3 *dwc, pm_message_t msg)
 	u32		reg;
 	int		i;
 
+	if (dwc->role_none)
+		return 0;
+
 	switch (dwc->current_dr_role) {
 	case DWC3_GCTL_PRTCAP_DEVICE:
 		ret = dwc3_core_init_for_resume(dwc);
@@ -2696,6 +2879,9 @@ static int dwc3_resume_common(struct dwc3 *dwc, pm_message_t msg)
 
 static int dwc3_runtime_checks(struct dwc3 *dwc)
 {
+	if (dwc->role_none)
+		return 0;
+
 	switch (dwc->current_dr_role) {
 	case DWC3_GCTL_PRTCAP_DEVICE:
 		if (dwc->connected)
@@ -2733,6 +2919,11 @@ int dwc3_runtime_resume(struct dwc3 *dwc)
 	ret = dwc3_resume_common(dwc, PMSG_AUTO_RESUME);
 	if (ret)
 		return ret;
+
+	if (dwc->role_none) {
+		pm_runtime_mark_last_busy(dev);
+		return 0;
+	}
 
 	switch (dwc->current_dr_role) {
 	case DWC3_GCTL_PRTCAP_DEVICE:

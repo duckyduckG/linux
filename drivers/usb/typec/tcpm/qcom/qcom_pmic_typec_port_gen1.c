@@ -47,13 +47,18 @@
 /* USBIN Type-C configuration */
 #define TYPEC_CFG_REG					0x58
 #define  TYPEC_OR_U_USB					BIT(0)
+#define  VCONN_OC_CFG					BIT(1)
+#define  FACTORY_MODE_DETECTION_EN			BIT(5)
 
 #define TYPEC_CFG_2_REG					0x59
-#define  EN_TRY_SOURCE_MODE				BIT(3)
 #define  EN_80UA_180UA_CUR_SOURCE			BIT(0)
+#define  EN_TRY_SOURCE_MODE				BIT(3)
+#define  VCONN_SOFTSTART_CFG_MASK			GENMASK(5, 4)
+#define  DFP_CC_1P4V_OR_1P6V				BIT(6)
 
 #define TYPEC_CFG_3_REG					0x5a
 #define  EN_TRYSINK_MODE				BIT(2)
+#define  EN_LEGACY_CABLE_IRQ_MASK			GENMASK(6, 5)
 
 #define TYPEC_INTRPT_ENB_REG				0x67
 #define  VBUS_ERROR_INT_EN				BIT(5)
@@ -92,6 +97,12 @@ struct gen1_typec_port {
 	bool			vbus_enabled;
 	bool			vbus_present;
 	bool			vbus_valid;
+	bool			disable_factory_mode;
+	bool			stay_src_on_vconn_oc;
+	bool			max_vconn_softstart;
+	bool			dfp_cc_1p6v;
+	bool			disable_hw_trysink;
+	bool			disable_legacy_cable_irq;
 	struct mutex		lock; /* serializes register RMW and VBUS state */
 };
 
@@ -136,6 +147,7 @@ static int gen1_typec_set_power_role(struct gen1_typec_port *port,
 {
 	int ret;
 
+	dev_dbg(port->dev, "set_power_role: role=0x%x\n", role);
 	gen1_typec_pbs_wa(port, role == UFP_EN_CMD);
 
 	ret = regmap_update_bits(port->regmap,
@@ -179,7 +191,7 @@ static int gen1_typec_set_vbus(struct tcpc_dev *tcpc, bool on, bool sink)
 	mutex_lock(&port->lock);
 
 	dev_dbg(port->dev, "set_vbus: on=%d sink=%d cur=%d\n",
-		on, sink, port->vbus_enabled);
+		 on, sink, port->vbus_enabled);
 
 	if (port->vbus_enabled == on)
 		goto out;
@@ -344,6 +356,9 @@ static int gen1_typec_set_cc(struct tcpc_dev *tcpc,
 		return -EINVAL;
 	}
 
+	dev_dbg(port->dev, "set_cc: cc=%d role=0x%x rp_current=0x%x\n",
+		 cc, role, rp_current);
+
 	mutex_lock(&port->lock);
 
 	if (role == DFP_EN_CMD) {
@@ -358,6 +373,7 @@ static int gen1_typec_set_cc(struct tcpc_dev *tcpc,
 	ret = gen1_typec_set_power_role(port, role);
 
 out:
+	dev_dbg(port->dev, "set_cc: cc=%d ret=%d\n", cc, ret);
 	mutex_unlock(&port->lock);
 	return ret;
 }
@@ -427,14 +443,19 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 	case TYPEC_PORT_DRP:
 		role = 0;
 		/*
-		 * Like the PM8150B backend, keep hardware Try.SNK enabled
-		 * while TCPM owns the policy state machine.
+		 * Keep hardware Try.SNK enabled by default, like the
+		 * PM8150B backend.  Boards that let TCPM own Try.SNK/Try.SRC
+		 * in software can opt out through DT.
 		 */
-		try_snk = EN_TRYSINK_MODE;
+		try_snk = port->disable_hw_trysink ? 0 : EN_TRYSINK_MODE;
 		break;
 	default:
 		return -EINVAL;
 	}
+
+	dev_dbg(port->dev,
+		 "start_toggling: port_type=%d role=0x%x try_src=%d try_snk=%d\n",
+		 port_type, role, try_src, try_snk);
 
 	mutex_lock(&port->lock);
 
@@ -458,6 +479,7 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 	ret = gen1_typec_set_power_role(port, role);
 
 out:
+	dev_dbg(port->dev, "start_toggling: ret=%d\n", ret);
 	mutex_unlock(&port->lock);
 	return ret;
 }
@@ -480,8 +502,8 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 	if (!regmap_read(port->regmap, port->base +
 			 TYPEC_STATUS_4_REG, &status4)) {
 		dev_dbg(port->dev, "irq: status4=0x%02x vbus=%d->%d\n",
-			status4, port->vbus_present,
-			!!(status4 & TYPEC_VBUS_STATUS));
+			 status4, port->vbus_present,
+			 !!(status4 & TYPEC_VBUS_STATUS));
 		if (status4 & TYPEC_VBUS_ERROR)
 			dev_warn_ratelimited(port->dev, "Type-C VBUS error\n");
 
@@ -506,6 +528,54 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+static int gen1_typec_apply_policy(struct gen1_typec_port *port)
+{
+	unsigned int cfg_mask, cfg2_mask, cfg3_mask;
+	int ret;
+
+	/*
+	 * TYPE_C_OR_U_USB == 0 selects the Type-C state machine on GEN1.
+	 */
+	cfg_mask = TYPEC_OR_U_USB;
+	if (port->disable_factory_mode)
+		cfg_mask |= FACTORY_MODE_DETECTION_EN;
+	if (port->stay_src_on_vconn_oc)
+		cfg_mask |= VCONN_OC_CFG;
+	ret = regmap_update_bits(port->regmap,
+				 port->base + TYPEC_CFG_REG,
+				 cfg_mask, 0);
+	if (ret)
+		return ret;
+
+	cfg2_mask = 0;
+	if (port->max_vconn_softstart)
+		cfg2_mask |= VCONN_SOFTSTART_CFG_MASK;
+	if (port->dfp_cc_1p6v)
+		cfg2_mask |= DFP_CC_1P4V_OR_1P6V;
+	if (cfg2_mask) {
+		ret = regmap_update_bits(port->regmap,
+					 port->base + TYPEC_CFG_2_REG,
+					 cfg2_mask, cfg2_mask);
+		if (ret)
+			return ret;
+	}
+
+	cfg3_mask = 0;
+	if (port->disable_hw_trysink)
+		cfg3_mask |= EN_TRYSINK_MODE;
+	if (port->disable_legacy_cable_irq)
+		cfg3_mask |= EN_LEGACY_CABLE_IRQ_MASK;
+	if (cfg3_mask) {
+		ret = regmap_update_bits(port->regmap,
+					 port->base + TYPEC_CFG_3_REG,
+					 cfg3_mask, 0);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
+}
+
 static int gen1_typec_port_start(struct pmic_typec *tcpm,
 				 struct tcpm_port *tcpm_port)
 {
@@ -513,14 +583,7 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 	unsigned int irq_mask;
 	int ret;
 
-	/*
-	 * TYPE_C_OR_U_USB == 0 selects the Type-C state machine on GEN1.
-	 */
-	ret = regmap_update_bits(port->regmap,
-				 port->base + TYPEC_CFG_REG,
-				 TYPEC_OR_U_USB, 0);
-	if (ret)
-		return ret;
+	dev_dbg(port->dev, "port_start: enabling GEN1 Type-C state machine\n");
 
 	/*
 	 * GEN1 exposes a single aggregate type-c-change interrupt, the
@@ -546,6 +609,7 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 
 	port->tcpm_port = tcpm_port;
 	enable_irq(port->irq);
+	dev_dbg(port->dev, "port_start: complete (irq_mask=0x%x)\n", irq_mask);
 
 	return 0;
 }
@@ -554,6 +618,7 @@ static void gen1_typec_port_stop(struct pmic_typec *tcpm)
 {
 	struct gen1_typec_port *port = tcpm->pmic_typec_port;
 
+	dev_dbg(port->dev, "port_stop\n");
 	disable_irq(port->irq);
 	port->tcpm_port = NULL;
 }
@@ -571,6 +636,8 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 
 	if (!res->nr_irqs || res->nr_irqs > PMIC_TYPEC_MAX_IRQS)
 		return -EINVAL;
+
+	dev_dbg(dev, "gen1 port probe: start (base=0x%x)\n", base);
 
 	port = devm_kzalloc(dev, sizeof(*port), GFP_KERNEL);
 	if (!port)
@@ -598,6 +665,24 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 	port->dev = dev;
 	port->regmap = regmap;
 	port->base = base;
+	port->disable_factory_mode =
+		of_property_read_bool(dev->of_node,
+				      "qcom,disable-factory-mode");
+	port->stay_src_on_vconn_oc =
+		of_property_read_bool(dev->of_node,
+				      "qcom,stay-src-on-vconn-oc");
+	port->max_vconn_softstart =
+		of_property_read_bool(dev->of_node,
+				      "qcom,max-vconn-softstart");
+	port->dfp_cc_1p6v =
+		of_property_read_bool(dev->of_node,
+				      "qcom,dfp-cc-1p6v-threshold");
+	port->disable_hw_trysink =
+		of_property_read_bool(dev->of_node,
+				      "qcom,disable-hw-trysink");
+	port->disable_legacy_cable_irq =
+		of_property_read_bool(dev->of_node,
+				      "qcom,disable-legacy-cable-irq");
 	mutex_init(&port->lock);
 
 	ret = devm_request_threaded_irq(dev, port->irq, NULL,
@@ -620,5 +705,16 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 	tcpm->port_start = gen1_typec_port_start;
 	tcpm->port_stop = gen1_typec_port_stop;
 
+	/*
+	 * Apply board Type-C policy before TCPM can drive the port: the
+	 * state machine is queued from tcpm_register_port(), which runs after
+	 * this probe returns, whereas port_start() runs after registration.
+	 */
+	ret = gen1_typec_apply_policy(port);
+	if (ret)
+		return ret;
+
+	dev_dbg(dev, "gen1 port probe: complete (irq=%d, vbus_reg=%s)\n",
+		 port->irq, port->vbus ? "yes" : "no");
 	return 0;
 }

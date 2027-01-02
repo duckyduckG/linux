@@ -931,9 +931,43 @@ static int qusb2_phy_exit(struct phy *phy)
 	return 0;
 }
 
+static int qusb2_phy_power_on(struct phy *phy)
+{
+	struct qusb2_phy *qphy = phy_get_drvdata(phy);
+
+	if (!qphy->phy_initialized)
+		return 0;
+
+	dev_dbg(&phy->dev, "power_on: clear POWER_DOWN\n");
+	/* Enable the PHY (mirror qusb2_phy_init() power-up sequence). */
+	qusb2_clrbits(qphy->base, qphy->cfg->regs[QUSB2PHY_PORT_POWERDOWN],
+		      POWER_DOWN);
+	usleep_range(150, 200);
+
+	return 0;
+}
+
+static int qusb2_phy_power_off(struct phy *phy)
+{
+	struct qusb2_phy *qphy = phy_get_drvdata(phy);
+
+	if (!qphy->phy_initialized)
+		return 0;
+
+	dev_dbg(&phy->dev, "power_off: set disable_ctrl=0x%x\n",
+		 qphy->cfg->disable_ctrl);
+	/* Power down the PHY analog block so D+/D- go Hi-Z. */
+	qusb2_setbits(qphy->base, qphy->cfg->regs[QUSB2PHY_PORT_POWERDOWN],
+		      qphy->cfg->disable_ctrl);
+
+	return 0;
+}
+
 static const struct phy_ops qusb2_phy_gen_ops = {
 	.init		= qusb2_phy_init,
 	.exit		= qusb2_phy_exit,
+	.power_on	= qusb2_phy_power_on,
+	.power_off	= qusb2_phy_power_off,
 	.set_mode	= qusb2_phy_set_mode,
 	.owner		= THIS_MODULE,
 };
